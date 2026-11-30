@@ -72,7 +72,7 @@ src/
 ## 로그인 · 관리자
 
 - 로그인하지 않으면 모든 화면이 로그인 화면으로 이동합니다.
-- 회원가입하면 모두 **일반 회원**입니다. 화면에 이름이 표시됩니다.
+- 학생(재학·졸업)은 가입하면 바로 이용합니다. **관계자·관리자·일반인**은 학번 없이 가입하고, 관리자가 회원 관리에서 승인해야 글쓰기·채팅을 할 수 있습니다(보기는 가능). 관리자로 신청한 회원은 승인하면 관리자가 됩니다.
 - **관리자** 계정으로 로그인하면 이름과 방패 아이콘이 표시되고 `/admin` 관리자 화면으로 이동합니다. 관리자 화면은 일반 회원이 들어올 수 없습니다.
 - 관리자 지정 방법
   - 처음 한 번: 관리자로 쓸 계정을 회원가입한 뒤 Supabase SQL Editor 에서 실행
@@ -108,6 +108,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `..._chat_join_friends.sql` | 소통방 참여·비밀번호·인원수, 회원 아이디(handle), 친구, 가입 시 닉네임 중복 차단 |
 | `..._messenger_contest_calendar.sql` | 그룹 채팅, 안 읽은 메시지 수, 공모전 캘린더 추가 |
 | `..._comment_replies_reactions.sql` | 대댓글(답글 알림), 댓글 좋아요/싫어요 |
+| `..._member_types_approval.sql` | 회원 유형(학생·관계자·관리자·일반), 가입 승인, 승인 전 작성 차단 |
 
 권한 규칙 (RLS)
 
@@ -128,7 +129,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `create_chat_room` / `join_chat_room` / `chat_member_counts` | 소통방 만들기(비밀번호 선택) / 참여 / 인원수 |
 | `send_friend_request(p_user_id)` / `accept_friend_request(p_id)` | 친구 신청 / 수락 |
 | `create_group_chat` / `invite_to_group` / `my_chats` / `mark_chat_read` | 그룹 채팅 만들기 / 초대 / 내 채팅 목록 / 읽음 처리 |
-| `handle_report` / `moderate_content` / `admin_report_detail` / `set_user_role` | 관리자 전용 |
+| `handle_report` / `moderate_content` / `admin_report_detail` / `set_user_role` / `set_member_approval` | 관리자 전용 |
 
 > **새 테이블을 만들 때**: 기본으로 아무 권한이 없습니다. `enable row level security` + 정책 + `grant` 를 같이 작성하고, `supabase/migrations/` 에 SQL 파일로 남겨 주세요.
 

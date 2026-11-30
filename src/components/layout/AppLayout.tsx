@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom'
+import { ApprovalNotice } from '../ApprovalNotice'
 import { PageTransition } from '../motion/PageTransition'
 import { BottomNav } from './BottomNav'
 import { Logo } from './Logo'
@@ -23,6 +24,7 @@ export function AppLayout() {
 
         <main className="flex-1 overflow-y-auto px-4 pt-3 pb-32 md:px-9 md:pt-8 md:pb-10 md:pl-3">
           <div className="mx-auto max-w-6xl">
+            <ApprovalNotice />
             <PageTransition>
               <Outlet />
             </PageTransition>

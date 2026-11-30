@@ -1,13 +1,15 @@
 import { ArrowLeft, Trophy } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Button, Card, ErrorText, Field, inputClass } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorText, Field, inputClass } from '../../components/ui'
+import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { db } from '../../lib/supabase'
 import { CATEGORIES, type PostCategory } from './shared'
 
 export default function PostWritePage() {
   const navigate = useNavigate()
+  const { canWrite } = useAuth()
   const [params] = useSearchParams()
   const initialCategory = (CATEGORIES.find((c) => c.value === params.get('category'))?.value ?? 'free') as PostCategory
 
@@ -113,6 +115,21 @@ export default function PostWritePage() {
     }
 
     navigate(`/community/${post.id}`, { replace: true })
+  }
+
+  if (!canWrite) {
+    return (
+      <Card>
+        <EmptyState
+          title="관리자 승인 후 글을 쓸 수 있어요."
+          action={
+            <Link to="/community" className="text-sm font-semibold text-brand-600">
+              정보방으로
+            </Link>
+          }
+        />
+      </Card>
+    )
   }
 
   return (

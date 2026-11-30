@@ -8,14 +8,15 @@ type NicknameState = 'idle' | 'checking' | 'ok' | 'taken'
 
 /**
  * 회원가입
- * 가입하면 모두 일반 회원(student)으로 만들어지고, 관리자는 관리자 화면 또는 SQL 로만 지정합니다.
- * (supabase/migrations/20261126000100_profiles_auth.sql 참고)
+ * 학생은 바로 이용하고, 관계자·관리자·일반인은 가입 후 관리자가 승인해야 글을 쓸 수 있습니다.
+ * (supabase/migrations/20261201001400_member_types_approval.sql 참고)
  */
 export default function SignupPage() {
   const [form, setForm] = useState({
     name: '',
     studentId: '',
-    grade: '1',
+    kind: '1',
+    requestNote: '',
     nickname: '',
     email: '',
     password: '',
@@ -25,6 +26,9 @@ export default function SignupPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [sentConfirmMail, setSentConfirmMail] = useState(false)
+
+  // 학년 또는 졸업생이면 학생, 나머지는 승인이 필요한 회원 유형
+  const isStudent = /^[1-4]$/.test(form.kind) || form.kind === 'graduate'
 
   // 확인 요청이 늦게 돌아와 그 사이 바꾼 닉네임에 잘못 표시되는 것을 막음
   const nicknameRef = useRef('')
@@ -48,7 +52,8 @@ export default function SignupPage() {
 
   function validate() {
     if (form.name.trim().length < 1) return '이름을 입력해 주세요.'
-    if (!/^[0-9]{6,12}$/.test(form.studentId.trim())) return '학번은 숫자 6~12자리로 입력해 주세요.'
+    if (isStudent && !/^[0-9]{6,12}$/.test(form.studentId.trim())) return '학번은 숫자 6~12자리로 입력해 주세요.'
+    if (!isStudent && !form.requestNote.trim()) return '소속과 가입 목적을 입력해 주세요.'
     if (form.nickname.trim().length < 2 || form.nickname.trim().length > 20) return '닉네임은 2~20자로 입력해 주세요.'
     if (nicknameState === 'taken') return '이미 사용 중인 닉네임이에요.'
     if (form.password.length < 6) return '비밀번호는 6자 이상이어야 해요.'
@@ -81,8 +86,9 @@ export default function SignupPage() {
       options: {
         data: {
           name: form.name.trim(),
-          student_id: form.studentId.trim(),
-          grade: form.grade,
+          ...(isStudent
+            ? { member_type: 'student', student_id: form.studentId.trim(), grade: form.kind }
+            : { member_type: form.kind, request_note: form.requestNote.trim() }),
           nickname: form.nickname.trim(),
         },
         emailRedirectTo: `${window.location.origin}/login`,
@@ -111,32 +117,61 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthShell title="회원가입" description="스마트미디어학과 재학생·졸업생만 가입해 주세요.">
+    <AuthShell title="회원가입" description="스마트미디어학과 구성원이 함께 쓰는 공간이에요.">
       <form className="space-y-4" onSubmit={handleSubmit}>
         <div className="grid grid-cols-2 gap-3">
           <Field label="이름">
             <input required className={inputClass} value={form.name} onChange={(e) => update('name')(e.target.value)} />
           </Field>
-          <Field label="학년">
-            <select className={inputClass} value={form.grade} onChange={(e) => update('grade')(e.target.value)}>
-              <option value="1">1학년</option>
-              <option value="2">2학년</option>
-              <option value="3">3학년</option>
-              <option value="4">4학년</option>
-              <option value="">졸업생</option>
+          <Field label="회원 구분">
+            <select className={inputClass} value={form.kind} onChange={(e) => update('kind')(e.target.value)}>
+              <optgroup label="학생">
+                <option value="1">1학년</option>
+                <option value="2">2학년</option>
+                <option value="3">3학년</option>
+                <option value="4">4학년</option>
+                <option value="graduate">졸업생</option>
+              </optgroup>
+              <optgroup label="승인 필요">
+                <option value="staff">관계자 (교수·조교 등)</option>
+                <option value="manager">관리자</option>
+                <option value="general">일반인</option>
+              </optgroup>
             </select>
           </Field>
         </div>
 
-        <Field label="학번">
-          <input
-            required
-            inputMode="numeric"
-            className={inputClass}
-            value={form.studentId}
-            onChange={(e) => update('studentId')(e.target.value.replace(/[^0-9]/g, ''))}
-          />
-        </Field>
+        {isStudent ? (
+          <Field label="학번">
+            <input
+              required
+              inputMode="numeric"
+              className={inputClass}
+              value={form.studentId}
+              onChange={(e) => update('studentId')(e.target.value.replace(/[^0-9]/g, ''))}
+            />
+          </Field>
+        ) : (
+          <>
+            <p className="rounded-xl bg-brand-50 px-3.5 py-3 text-sm leading-relaxed text-brand-700">
+              가입하면 바로 둘러볼 수 있고, 글쓰기와 채팅은 관리자 승인 후 이용할 수 있어요.
+            </p>
+            <Field
+              label="소속 · 가입 목적"
+              hint={<span className="text-slate-400">승인할 때 참고해요. 본인과 관리자만 볼 수 있어요.</span>}
+            >
+              <textarea
+                required
+                rows={2}
+                maxLength={200}
+                placeholder="예: 스마트미디어학과 조교, 학과 공지 관리"
+                className={`${inputClass} resize-none`}
+                value={form.requestNote}
+                onChange={(e) => update('requestNote')(e.target.value)}
+              />
+            </Field>
+          </>
+        )}
 
         <Field
           label="닉네임"

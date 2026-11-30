@@ -1,5 +1,6 @@
 import { LogOut, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../lib/auth'
+import { memberLabel } from '../../lib/types'
 
 /**
  * 로그인한 사용자 표시
@@ -10,7 +11,7 @@ export function UserBadge({ compact = false }: { compact?: boolean }) {
   const { profile, isAdmin, displayName, signOut } = useAuth()
   if (!profile) return null
 
-  const sub = isAdmin ? '관리자' : profile.grade ? `${profile.grade}학년` : '졸업생'
+  const sub = isAdmin ? '관리자' : `${memberLabel(profile)}${profile.approval === 'pending' ? ' · 승인 대기' : ''}`
 
   if (compact) {
     return (

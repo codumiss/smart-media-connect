@@ -21,7 +21,7 @@ export function Friends() {
     const { data, error: loadError } = await db()
       .from('friendships')
       .select(
-        'id, requester_id, addressee_id, status, requester:profiles!friendships_requester_id_fkey(id, name, nickname, grade, handle), addressee:profiles!friendships_addressee_id_fkey(id, name, nickname, grade, handle)',
+        'id, requester_id, addressee_id, status, requester:profiles!friendships_requester_id_fkey(id, name, nickname, grade, member_type, handle), addressee:profiles!friendships_addressee_id_fkey(id, name, nickname, grade, member_type, handle)',
       )
       .order('created_at', { ascending: false })
     if (loadError) setError(toKoreanError(loadError))

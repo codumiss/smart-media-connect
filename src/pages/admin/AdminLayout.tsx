@@ -5,18 +5,19 @@ import { UserBadge } from '../../components/layout/UserBadge'
 import { PageTransition } from '../../components/motion/PageTransition'
 import { useAdminAlerts } from '../../lib/adminAlerts'
 
-type AdminNavItem = { path: string; label: string; icon: LucideIcon; badge?: 'reports' }
+type AdminNavItem = { path: string; label: string; icon: LucideIcon; badge?: 'reports' | 'members' }
 
 const ADMIN_NAV: AdminNavItem[] = [
   { path: '/admin', label: '대시보드', icon: LayoutDashboard },
   { path: '/admin/reports', label: '신고 관리', icon: Flag, badge: 'reports' },
-  { path: '/admin/members', label: '회원 관리', icon: Users },
+  { path: '/admin/members', label: '회원 관리', icon: Users, badge: 'members' },
   { path: '/admin/notices', label: '공지·일정 관리', icon: Megaphone },
 ]
 
 /** 관리자 전용 화면 틀 (일반 서비스 화면과 분리) — RequireAdmin 으로 감싸서 사용 */
 export default function AdminLayout() {
-  const { pendingCount } = useAdminAlerts()
+  const { pendingCount, pendingMembers } = useAdminAlerts()
+  const counts = { reports: pendingCount, members: pendingMembers }
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     [
@@ -42,9 +43,9 @@ export default function AdminLayout() {
             <NavLink key={path} to={path} end={path === '/admin'} className={navLinkClass}>
               <Icon className="size-5" />
               <span className="flex-1">{label}</span>
-              {badge === 'reports' && pendingCount > 0 && (
+              {badge && counts[badge] > 0 && (
                 <span className="min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[11px] font-bold text-white">
-                  {pendingCount}
+                  {counts[badge]}
                 </span>
               )}
             </NavLink>
@@ -89,8 +90,8 @@ export default function AdminLayout() {
               }
             >
               {label}
-              {badge === 'reports' && pendingCount > 0 && (
-                <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{pendingCount}</span>
+              {badge && counts[badge] > 0 && (
+                <span className="ml-1 rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{counts[badge]}</span>
               )}
             </NavLink>
           ))}

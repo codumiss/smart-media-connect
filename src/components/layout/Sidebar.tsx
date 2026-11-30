@@ -9,7 +9,8 @@ import { UserBadge } from './UserBadge'
 /** PC(≥ md) 왼쪽 사이드바 — 테두리 없이 바탕색으로 구분, 선택된 메뉴는 흰 카드 */
 export function Sidebar() {
   const { isAdmin } = useAuth()
-  const { pendingCount } = useAdminAlerts()
+  const { pendingCount, pendingMembers } = useAdminAlerts()
+  const todoCount = pendingCount + pendingMembers
   const items = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin)
 
   return (
@@ -38,9 +39,9 @@ export function Sidebar() {
             <Icon className="size-5 transition-transform duration-200 group-hover:-translate-y-0.5" />
             <span className="flex-1">{label}</span>
             {comingSoon && <span className="rounded-md bg-black/5 px-1.5 py-0.5 text-[11px] font-semibold text-sub">준비 중</span>}
-            {adminOnly && pendingCount > 0 && (
+            {adminOnly && todoCount > 0 && (
               <span className="min-w-5 rounded-full bg-red-500 px-1.5 py-0.5 text-center text-[11px] font-bold text-white">
-                {pendingCount}
+                {todoCount}
               </span>
             )}
           </NavLink>

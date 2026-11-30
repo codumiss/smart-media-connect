@@ -1,11 +1,11 @@
-import { Bell, Flag, NotebookText, Users } from 'lucide-react'
+import { Bell, Flag, NotebookText, UserCheck, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAdminAlerts } from '../../lib/adminAlerts'
 import { db } from '../../lib/supabase'
 
 export default function AdminHomePage() {
-  const { pendingCount } = useAdminAlerts()
+  const { pendingCount, pendingMembers } = useAdminAlerts()
   const [memberCount, setMemberCount] = useState<number | null>(null)
   const [postCount, setPostCount] = useState<number | null>(null)
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
@@ -31,6 +31,7 @@ export default function AdminHomePage() {
 
   const cards = [
     { label: '처리 대기 신고', value: pendingCount, icon: Flag, to: '/admin/reports', alert: pendingCount > 0 },
+    { label: '가입 승인 대기', value: pendingMembers, icon: UserCheck, to: '/admin/members', alert: pendingMembers > 0 },
     { label: '전체 회원', value: memberCount, icon: Users, to: '/admin/members', alert: false },
     { label: '정보방 게시글', value: postCount, icon: NotebookText, to: '/community', alert: false },
   ]
@@ -39,7 +40,7 @@ export default function AdminHomePage() {
     <section>
       <h1 className="text-xl font-bold md:text-2xl">관리자 대시보드</h1>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon, to, alert }) => (
           <Link
             key={label}

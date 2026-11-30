@@ -23,7 +23,7 @@ const NO_REACTION: Reaction = { likes: 0, dislikes: 0, mine: 0 }
 
 /** 댓글·답글(한 단계)·좋아요/싫어요 */
 export function Comments({ postId }: { postId: string }) {
-  const { isAdmin, profile } = useAuth()
+  const { isAdmin, canWrite, profile } = useAuth()
   const [comments, setComments] = useState<Comment[]>([])
   const [reactions, setReactions] = useState<Record<string, Reaction>>({})
   const [mine, setMine] = useState<Set<string>>(new Set())
@@ -166,7 +166,7 @@ export function Comments({ postId }: { postId: string }) {
                   <ThumbsDown className="size-3.5" />
                   {reaction.dislikes}
                 </button>
-                {!isReply && (
+                {!isReply && canWrite && (
                   <button
                     type="button"
                     onClick={() => setReplyTo((v) => (v === c.id ? null : c.id))}
@@ -226,7 +226,11 @@ export function Comments({ postId }: { postId: string }) {
       </ul>
 
       <div className="mt-4">
-        <CommentForm placeholder="댓글을 남겨 보세요" onSubmit={(body, anonymous) => add(body, anonymous, null)} />
+        {canWrite ? (
+          <CommentForm placeholder="댓글을 남겨 보세요" onSubmit={(body, anonymous) => add(body, anonymous, null)} />
+        ) : (
+          <p className="rounded-2xl bg-white p-4 text-center text-sm text-sub">관리자 승인 후 댓글을 쓸 수 있어요.</p>
+        )}
       </div>
       <div className="mt-2">
         <ErrorText>{error}</ErrorText>

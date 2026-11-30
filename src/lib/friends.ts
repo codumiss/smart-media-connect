@@ -1,10 +1,12 @@
 import { db } from './supabase'
+import type { MemberType } from './types'
 
 export type PublicProfile = {
   id: string
   name: string
   nickname: string
   grade: number | null
+  member_type: MemberType
   handle: string
 }
 
@@ -15,7 +17,7 @@ export type Friendship = {
   status: 'pending' | 'accepted'
 }
 
-export const PUBLIC_PROFILE_COLUMNS = 'id, name, nickname, grade, handle'
+export const PUBLIC_PROFILE_COLUMNS = 'id, name, nickname, grade, member_type, handle'
 
 /** 나와 상대 사이의 친구 관계 (RLS 로 내가 포함된 행만 조회됨) */
 export async function fetchFriendship(otherId: string) {
@@ -37,7 +39,7 @@ export async function fetchFriends(myId: string) {
   const { data, error } = await db()
     .from('friendships')
     .select(
-      'requester_id, requester:profiles!friendships_requester_id_fkey(id, name, nickname, grade, handle), addressee:profiles!friendships_addressee_id_fkey(id, name, nickname, grade, handle)',
+      'requester_id, requester:profiles!friendships_requester_id_fkey(id, name, nickname, grade, member_type, handle), addressee:profiles!friendships_addressee_id_fkey(id, name, nickname, grade, member_type, handle)',
     )
     .eq('status', 'accepted')
   if (error) console.error('[friends] 친구 목록 조회 실패', error)

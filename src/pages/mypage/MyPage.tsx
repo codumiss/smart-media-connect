@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { memberLabel } from '../../lib/types'
 import { CATEGORY_LABEL, type PostCategory } from '../community/shared'
 import { Friends } from './Friends'
 import { Notifications } from './Notifications'
@@ -44,7 +45,7 @@ export default function MyPage() {
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold md:text-2xl">{displayName}님</h1>
           <p className="text-sm text-slate-500">
-            @{profile.nickname} · {profile.grade ? `${profile.grade}학년` : '졸업생'}
+            @{profile.nickname} · {memberLabel(profile)}
             {isAdmin && ' · 관리자 계정'}
           </p>
         </div>
@@ -85,6 +86,7 @@ export default function MyPage() {
 
 function ProfileForm() {
   const { profile, refreshProfile } = useAuth()
+  const isStudent = profile?.member_type === 'student'
   const [form, setForm] = useState({
     name: profile?.name ?? '',
     nickname: profile?.nickname ?? '',
@@ -124,16 +126,22 @@ function ProfileForm() {
     if (!profile) return
     if (!form.name.trim()) return setError('이름을 입력해 주세요.')
     if (form.nickname.trim().length < 2) return setError('닉네임은 2자 이상이어야 해요.')
-    if (form.studentId && !/^[0-9]{6,12}$/.test(form.studentId)) return setError('학번은 숫자 6~12자리로 입력해 주세요.')
+    if (isStudent && form.studentId && !/^[0-9]{6,12}$/.test(form.studentId)) return setError('학번은 숫자 6~12자리로 입력해 주세요.')
     setBusy(true)
     setError('')
     const client = db()
     const [p, priv] = await Promise.all([
       client
         .from('profiles')
-        .update({ name: form.name.trim(), nickname: form.nickname.trim(), grade: form.grade ? Number(form.grade) : null })
+        .update({
+          name: form.name.trim(),
+          nickname: form.nickname.trim(),
+          ...(isStudent && { grade: form.grade ? Number(form.grade) : null }),
+        })
         .eq('id', profile.id),
-      client.from('profile_private').update({ student_id: form.studentId || null }).eq('id', profile.id),
+      isStudent
+        ? client.from('profile_private').update({ student_id: form.studentId || null }).eq('id', profile.id)
+        : { error: null },
     ])
     setBusy(false)
     const failed = p.error ?? priv.error
@@ -168,23 +176,31 @@ function ProfileForm() {
           <Field label="아이디" hint="친구가 나를 찾을 때 쓰는 아이디예요. 바꿀 수 없어요">
             <input className={`${inputClass} bg-tile text-slate-500`} value={handle} disabled />
           </Field>
-          <Field label="학년">
-            <select className={inputClass} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
-              <option value="1">1학년</option>
-              <option value="2">2학년</option>
-              <option value="3">3학년</option>
-              <option value="4">4학년</option>
-              <option value="">졸업생</option>
-            </select>
-          </Field>
-          <Field label="학번" hint="본인과 관리자만 볼 수 있어요">
-            <input
-              className={inputClass}
-              inputMode="numeric"
-              value={form.studentId}
-              onChange={(e) => setForm({ ...form, studentId: e.target.value.replace(/[^0-9]/g, '') })}
-            />
-          </Field>
+          {isStudent ? (
+            <>
+              <Field label="학년">
+                <select className={inputClass} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
+                  <option value="1">1학년</option>
+                  <option value="2">2학년</option>
+                  <option value="3">3학년</option>
+                  <option value="4">4학년</option>
+                  <option value="">졸업생</option>
+                </select>
+              </Field>
+              <Field label="학번" hint="본인과 관리자만 볼 수 있어요">
+                <input
+                  className={inputClass}
+                  inputMode="numeric"
+                  value={form.studentId}
+                  onChange={(e) => setForm({ ...form, studentId: e.target.value.replace(/[^0-9]/g, '') })}
+                />
+              </Field>
+            </>
+          ) : (
+            <Field label="회원 구분">
+              <input className={`${inputClass} bg-tile text-slate-500`} value={memberLabel(profile)} disabled />
+            </Field>
+          )}
         </div>
         <Field label="이메일">
           <input className={`${inputClass} bg-tile text-slate-500`} value={email} disabled />
