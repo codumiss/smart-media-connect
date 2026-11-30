@@ -1,6 +1,6 @@
 import { ArrowLeft, CalendarDays, Check, Copy, ExternalLink, Link2, MessageSquare, Plus, Trash2, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChatRoom } from '../../components/chat/ChatRoom'
 import { Avatar, Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
@@ -8,6 +8,7 @@ import { toKoreanError } from '../../lib/errors'
 import { formatDateTime } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { teamColor } from '../../lib/teamColor'
+import { TeamTasks } from './TeamTasks'
 
 type Member = {
   user_id: string
@@ -28,7 +29,8 @@ type TeamRoom = {
 type Meeting = { id: string; title: string; starts_at: string; place: string | null; memo: string | null; created_by: string | null }
 type TeamLink = { id: string; title: string; url: string; created_by: string | null; created_at: string }
 
-type Tab = 'chat' | 'meetings' | 'links' | 'members'
+type Tab = 'chat' | 'tasks' | 'meetings' | 'links' | 'members'
+const TABS: Tab[] = ['chat', 'tasks', 'meetings', 'links', 'members']
 
 export default function TeamRoomDetailPage() {
   const { id = '' } = useParams()
@@ -36,7 +38,12 @@ export default function TeamRoomDetailPage() {
   const [room, setRoom] = useState<TeamRoom | null>(null)
   const [chatId, setChatId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<Tab>('chat')
+  const [params] = useSearchParams()
+  // 알림에서 ?tab=tasks 로 들어오면 할 일 탭부터
+  const [tab, setTab] = useState<Tab>(() => {
+    const fromUrl = params.get('tab') as Tab | null
+    return fromUrl && TABS.includes(fromUrl) ? fromUrl : 'chat'
+  })
   const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
@@ -125,6 +132,7 @@ export default function TeamRoomDetailPage() {
           onChange={setTab}
           items={[
             { value: 'chat', label: '채팅' },
+            { value: 'tasks', label: '할 일' },
             { value: 'meetings', label: '회의 일정' },
             { value: 'links', label: '자료' },
             { value: 'members', label: `팀원 ${room.team_members.length}` },
@@ -141,6 +149,12 @@ export default function TeamRoomDetailPage() {
               <EmptyState title="팀 채팅방을 찾을 수 없어요." />
             </Card>
           ))}
+        {tab === 'tasks' && (
+          <TeamTasks
+            roomId={room.id}
+            members={room.team_members.map((m) => ({ user_id: m.user_id, name: m.profiles?.name ?? '알 수 없음' }))}
+          />
+        )}
         {tab === 'meetings' && <Meetings roomId={room.id} isOwner={isOwner} />}
         {tab === 'links' && <Links roomId={room.id} isOwner={isOwner} />}
         {tab === 'members' && <Members room={room} isOwner={isOwner} onChange={() => void load()} />}
