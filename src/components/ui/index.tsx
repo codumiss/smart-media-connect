@@ -1,5 +1,6 @@
-import { X, type LucideIcon } from 'lucide-react'
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Check, ChevronDown, X, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /** 화면 제목 + 오른쪽 버튼 영역 */
 export function PageHeader({
@@ -136,7 +137,14 @@ export function Avatar({ name, size = 'md', muted = false }: { name: string; siz
   )
 }
 
-/** 아래에서 올라오는(모바일) / 가운데 뜨는(PC) 창 */
+/**
+ * 아래에서 올라오는(모바일) / 가운데 뜨는(PC) 창
+ * 화면 전환 애니메이션이 걸린 요소 안에서는 fixed 가 화면 기준이 아니게 되어 잘리므로 body 에 그림
+ */
+export function Overlay({ children }: { children: ReactNode }) {
+  return createPortal(children, document.body)
+}
+
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -147,57 +155,121 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   }, [onClose])
 
   return (
+    <Overlay>
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center md:p-4"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClose()
+      }}
       role="presentation"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md animate-rise overflow-y-auto rounded-t-3xl bg-white p-5 shadow-float md:rounded-3xl md:p-6"
+        className="max-h-[90dvh] w-full max-w-md animate-rise overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] shadow-float md:rounded-3xl md:p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">{title}</h2>
-          <button type="button" aria-label="닫기" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="min-w-0 text-lg font-bold break-words">{title}</h2>
+          <button type="button" aria-label="닫기" onClick={onClose} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100">
             <X className="size-5" />
           </button>
         </div>
         <div className="mt-4">{children}</div>
       </div>
     </div>
+    </Overlay>
   )
 }
 
-/** 탭 버튼 묶음 */
+/** 탭 버튼 묶음. 화면에 다 들어가지 않으면 가로 스크롤 대신 선택 버튼으로 바뀜 */
 export function Tabs<T extends string>({
   value,
   onChange,
   items,
+  size = 'md',
+  title = '선택',
 }: {
   value: T
   onChange: (value: T) => void
-  items: { value: T; label: ReactNode }[]
+  items: readonly { value: T; label: ReactNode }[]
+  size?: 'sm' | 'md'
+  /** 선택 창 제목 */
+  title?: string
 }) {
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const stripRef = useRef<HTMLDivElement | null>(null)
+  const [compact, setCompact] = useState(false)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    const rootEl = rootRef.current
+    const stripEl = stripRef.current
+    if (!rootEl || !stripEl) return
+    const observer = new ResizeObserver(() => {
+      // 8px: 포커스 테두리가 잘리지 않게 둔 안쪽 여백(p-1)
+      setCompact(stripEl.offsetWidth > rootEl.clientWidth - 8 + 1)
+    })
+    observer.observe(rootEl)
+    observer.observe(stripEl)
+    return () => observer.disconnect()
+  }, [])
+
+  const pad = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
+  const on = size === 'sm' ? 'bg-brand-600 text-white' : 'bg-ink text-white'
+
   return (
-    <div className="flex gap-1 overflow-x-auto" role="tablist">
-      {items.map((item) => (
+    <div ref={rootRef} className="-m-1 max-w-[calc(100%+0.5rem)] min-w-0 overflow-hidden p-1">
+      {/* 좁을 때도 너비를 재야 하므로 높이만 0 으로 숨김 */}
+      <div ref={stripRef} role="tablist" className={`flex w-max gap-1 ${compact ? 'invisible h-0 overflow-hidden' : ''}`}>
+        {items.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            role="tab"
+            aria-selected={value === item.value}
+            onClick={() => onChange(item.value)}
+            className={`shrink-0 rounded-full font-semibold transition-colors ${pad} ${value === item.value ? on : 'bg-white text-slate-600 hover:bg-tile'}`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {compact && (
         <button
-          key={item.value}
           type="button"
-          role="tab"
-          aria-selected={value === item.value}
-          onClick={() => onChange(item.value)}
-          className={[
-            'shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors',
-            value === item.value ? 'bg-ink text-white' : 'bg-white text-slate-600 hover:bg-tile',
-          ].join(' ')}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          className={`inline-flex max-w-full items-center gap-1.5 rounded-full font-semibold ${pad} ${on}`}
         >
-          {item.label}
+          <span className="truncate">{items.find((i) => i.value === value)?.label ?? title}</span>
+          <ChevronDown className="size-4 shrink-0" />
         </button>
-      ))}
+      )}
+      {open && (
+        <Modal title={title} onClose={() => setOpen(false)}>
+          <ul className="space-y-1">
+            {items.map((item) => (
+              <li key={item.value}>
+                <button
+                  type="button"
+                  aria-pressed={value === item.value}
+                  onClick={() => {
+                    setOpen(false)
+                    onChange(item.value)
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-left text-sm font-semibold ${value === item.value ? 'bg-brand-50 text-brand-700' : 'hover:bg-tile'}`}
+                >
+                  {item.label}
+                  {value === item.value && <Check className="size-4" />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -1,17 +1,22 @@
-import { EyeOff, Heart, MessageCircle, NotebookText, PenLine, Search } from 'lucide-react'
+import { EyeOff, Heart, MessageCircle, NotebookText, PenLine, Search, Trophy, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorText, PageHeader, Spinner, Tabs, buttonClass } from '../../components/ui'
 import { toKoreanError } from '../../lib/errors'
 import { dDayLabel, timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { OpenRooms } from './OpenRooms'
 import { CATEGORIES, CATEGORY_LABEL, postAuthorName, type PostCategory, type PostRow } from './shared'
 
 type ListRow = PostRow & { comments: { count: number }[]; post_likes: { count: number }[] }
 
+/** 정보방: 카테고리별 글. '자유'에는 소통방이 함께 보임 */
 export default function CommunityPage() {
   const [params, setParams] = useSearchParams()
-  const category = (params.get('category') as PostCategory | null) ?? 'all'
+  const category: PostCategory | 'all' = CATEGORIES.find((c) => c.value === params.get('category'))?.value ?? 'all'
+  // 공모전 상세의 '모집 중인 팀 확인하기'로 들어오면 그 공모전의 모집 글만
+  const contestId = category === 'recruit' ? params.get('contest') : null
+  const [contestTitle, setContestTitle] = useState('')
   const [posts, setPosts] = useState<ListRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -23,21 +28,39 @@ export default function CommunityPage() {
     let query = db()
       .from('posts')
       .select(
-        'id, category, title, body, is_anonymous, is_hidden, author_id, created_at, updated_at, author:profiles!posts_author_id_fkey(name, nickname), recruitments(*), comments(count), post_likes(count)',
+        `id, category, title, body, is_anonymous, is_hidden, author_id, created_at, updated_at, author:profiles!posts_author_id_fkey(name, nickname), recruitments${contestId ? '!inner' : ''}(*), comments(count), post_likes(count)`,
       )
       .order('created_at', { ascending: false })
       .limit(100)
     if (category !== 'all') query = query.eq('category', category)
+    if (contestId) query = query.eq('recruitments.contest_id', contestId)
     void query.then(({ data, error: loadError }) => {
       if (!active) return
       if (loadError) setError(toKoreanError(loadError))
-      setPosts((data as ListRow[] | null) ?? [])
+      setPosts((data as unknown as ListRow[] | null) ?? [])
       setLoading(false)
     })
     return () => {
       active = false
     }
-  }, [category])
+  }, [category, contestId])
+
+  useEffect(() => {
+    if (!contestId) return
+    let active = true
+    setContestTitle('')
+    void db()
+      .from('contests')
+      .select('title')
+      .eq('id', contestId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active) setContestTitle((data as { title: string } | null)?.title ?? '공모전')
+      })
+    return () => {
+      active = false
+    }
+  }, [contestId])
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase()
@@ -55,7 +78,7 @@ export default function CommunityPage() {
         icon={NotebookText}
         action={
           <Link
-            to={`/community/new${category !== 'all' ? `?category=${category}` : ''}`}
+            to={`/community/new${category !== 'all' ? `?category=${category}${contestId ? `&contest=${contestId}` : ''}` : ''}`}
             className={buttonClass('primary')}
           >
             <PenLine className="size-4" />
@@ -66,11 +89,34 @@ export default function CommunityPage() {
 
       <div className="mt-6">
         <Tabs
+          title="카테고리 선택"
           value={category}
           onChange={(value) => setParams(value === 'all' ? {} : { category: value })}
           items={[{ value: 'all' as const, label: '전체' }, ...CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]}
         />
       </div>
+
+      {contestId && (
+        <p className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-brand-50 py-1.5 pr-2 pl-3.5 text-sm font-semibold text-brand-700">
+          <Trophy className="size-4 shrink-0" />
+          <span className="truncate">{contestTitle} 모집 글</span>
+          <button
+            type="button"
+            aria-label="전체 모집 글 보기"
+            onClick={() => setParams({ category: 'recruit' })}
+            className="shrink-0 rounded-full p-1 hover:bg-brand-100"
+          >
+            <X className="size-3.5" />
+          </button>
+        </p>
+      )}
+
+      {category === 'free' && (
+        <div className="mt-5">
+          <OpenRooms />
+          <h2 className="mt-7 text-lg font-extrabold tracking-[-0.02em]">자유 글</h2>
+        </div>
+      )}
 
       <div className="relative mt-4">
         <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
@@ -86,10 +132,11 @@ export default function CommunityPage() {
         <ErrorText>{error}</ErrorText>
       </div>
 
-      <div className="mt-2 overflow-hidden rounded-card bg-white">
+      <div className="mt-2">
         {loading ? (
           <Spinner />
         ) : filtered.length === 0 ? (
+          <div className="rounded-card bg-white">
           <EmptyState
             icon={NotebookText}
             title={keyword ? '검색 결과가 없어요.' : '아직 글이 없어요. 첫 글을 남겨 보세요.'}
@@ -101,30 +148,12 @@ export default function CommunityPage() {
               )
             }
           />
+          </div>
         ) : (
-          <ul className="divide-y divide-black/5">
-            {filtered.map((post, i) => {
-              const rec = post.recruitments
-              if (rec) return <RecruitItem key={post.id} post={post} index={i} />
-              return (
-                <li key={post.id} className="animate-rise" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
-                  <Link to={`/community/${post.id}`} className="block px-4 py-4 transition-colors hover:bg-tile md:px-5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="rounded-lg bg-tile px-2 py-0.5 font-bold text-sub">{CATEGORY_LABEL[post.category]}</span>
-                      {post.is_hidden && (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2 py-0.5 text-red-600">
-                          <EyeOff className="size-3" />
-                          가려진 글
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1.5 truncate text-[17px] font-bold tracking-[-0.01em]">{post.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-sm text-sub">{post.body}</p>
-                    <PostMeta post={post} />
-                  </Link>
-                </li>
-              )
-            })}
+          <ul className="space-y-3">
+            {filtered.map((post, i) => (
+              <PostItem key={post.id} post={post} index={i} />
+            ))}
           </ul>
         )}
       </div>
@@ -149,46 +178,48 @@ function PostMeta({ post }: { post: ListRow }) {
   )
 }
 
-/** 팀원 모집 글: 일반 글보다 크게, 모집 상태·마감·분야가 바로 보이게 */
-function RecruitItem({ post, index }: { post: ListRow; index: number }) {
-  const rec = post.recruitments!
-  const open = rec.status === 'open'
-  const tags = (rec.fields ?? '')
+/** 글 상자: 모집 글도 같은 모양이고 모집 정보(상태·마감·분야)만 덧붙음 */
+function PostItem({ post, index }: { post: ListRow; index: number }) {
+  const rec = post.recruitments
+  const open = rec?.status === 'open'
+  const tags = (rec?.fields ?? '')
     .split(/[,·/]/)
     .map((t) => t.trim())
     .filter(Boolean)
     .slice(0, 4)
+  const info = [rec?.headcount ? `${rec.headcount}명 모집` : '', rec?.method ?? ''].filter(Boolean).join(' · ')
   return (
-    <li className="animate-rise p-2.5 md:p-3" style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}>
-      <Link
-        to={`/community/${post.id}`}
-        className={`block rounded-[20px] p-4 transition hover:-translate-y-0.5 md:p-5 ${open ? 'bg-tile' : 'bg-tile/60 opacity-70'}`}
-      >
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${open ? 'bg-star text-ink' : 'bg-black/10 text-sub'}`}>
-            {open ? '● 모집중' : '모집 마감'}
-          </span>
-          {open && rec.deadline && (
-            <span className="num rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-semibold text-sub">마감 {dDayLabel(rec.deadline)}</span>
+    <li className="animate-rise" style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}>
+      <Link to={`/community/${post.id}`} className="block rounded-card bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-float md:p-5">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="rounded-full bg-tile px-2.5 py-0.5 font-bold text-sub">{CATEGORY_LABEL[post.category]}</span>
+          {rec && (
+            <span className={`rounded-full px-2.5 py-0.5 font-bold ${open ? 'bg-star text-ink' : 'bg-black/10 text-sub'}`}>
+              {open ? '모집중' : '모집 마감'}
+            </span>
+          )}
+          {open && rec?.deadline && (
+            <span className="num rounded-full bg-black/5 px-2.5 py-0.5 font-semibold text-sub">마감 {dDayLabel(rec.deadline)}</span>
           )}
           {post.is_hidden && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-600">
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-red-600">
               <EyeOff className="size-3" />
               가려진 글
             </span>
           )}
         </div>
-        <p className="mt-2 text-lg font-extrabold tracking-[-0.02em]">{rec.project_name || post.title}</p>
-        <p className="mt-0.5 line-clamp-1 text-sm text-sub">{post.body}</p>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {tags.map((t) => (
-            <span key={t} className="rounded-lg bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-              {t}
-            </span>
-          ))}
-          {rec.headcount && <span className="num text-xs font-semibold text-sub">· {rec.headcount}명 모집</span>}
-          {rec.method && <span className="text-xs text-sub">· {rec.method}</span>}
-        </div>
+        <p className="mt-2 truncate text-[17px] font-bold tracking-[-0.01em]">{post.title}</p>
+        <p className="mt-0.5 line-clamp-2 text-sm text-sub">{post.body}</p>
+        {(tags.length > 0 || info) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+            {tags.map((t) => (
+              <span key={t} className="rounded-lg bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
+                {t}
+              </span>
+            ))}
+            {info && <span className="num font-semibold text-sub">{info}</span>}
+          </div>
+        )}
         <PostMeta post={post} />
       </Link>
     </li>

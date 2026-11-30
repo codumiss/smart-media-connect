@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toKoreanError } from '../../lib/errors'
 import { supabase } from '../../lib/supabase'
@@ -26,21 +26,24 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false)
   const [sentConfirmMail, setSentConfirmMail] = useState(false)
 
+  // 확인 요청이 늦게 돌아와 그 사이 바꾼 닉네임에 잘못 표시되는 것을 막음
+  const nicknameRef = useRef('')
+
   const update = (key: keyof typeof form) => (value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }))
-    if (key === 'nickname') setNicknameState('idle')
+    if (key === 'nickname') {
+      nicknameRef.current = value.trim()
+      setNicknameState('idle')
+    }
   }
 
   async function checkNickname() {
     const nickname = form.nickname.trim()
-    if (!supabase || nickname.length < 2) return
+    if (!supabase || nickname.length < 2) return null
     setNicknameState('checking')
     const { data, error: rpcError } = await supabase.rpc('is_nickname_available', { p_nickname: nickname })
-    if (rpcError) {
-      setNicknameState('idle')
-      return
-    }
-    setNicknameState(data ? 'ok' : 'taken')
+    if (nicknameRef.current === nickname) setNicknameState(rpcError ? 'idle' : data ? 'ok' : 'taken')
+    return rpcError ? null : Boolean(data)
   }
 
   function validate() {
@@ -63,6 +66,14 @@ export default function SignupPage() {
     }
     setError('')
     setSubmitting(true)
+
+    // 가입 직전에 한 번 더 확인 (중복이거나 확인하지 못하면 가입하지 않음)
+    const available = await checkNickname()
+    if (!available) {
+      setSubmitting(false)
+      setError(available === false ? '이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해 주세요.' : '닉네임을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+      return
+    }
 
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: form.email.trim(),
@@ -144,7 +155,7 @@ export default function SignupPage() {
             className={inputClass}
             value={form.nickname}
             onChange={(e) => update('nickname')(e.target.value)}
-            onBlur={checkNickname}
+            onBlur={() => void checkNickname()}
           />
         </Field>
 

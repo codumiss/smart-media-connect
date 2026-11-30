@@ -2,6 +2,7 @@ import { ArrowLeft, CalendarDays, Check, Copy, ExternalLink, Link2, MessageSquar
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ChatRoom } from '../../components/chat/ChatRoom'
+import { ProfileModal } from '../../components/ProfileModal'
 import { Avatar, Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
@@ -441,6 +442,7 @@ function Members({ room, isOwner, onChange }: { room: TeamRoom; isOwner: boolean
     else navigate(`/chat/${data as string}`)
   }
 
+  const [profileId, setProfileId] = useState<string | null>(null)
   const members = [...room.team_members].sort((a, b) => (a.role === 'owner' ? -1 : b.role === 'owner' ? 1 : 0))
 
   return (
@@ -452,7 +454,9 @@ function Members({ room, isOwner, onChange }: { room: TeamRoom; isOwner: boolean
             const isMe = m.user_id === profile?.id
             return (
               <li key={m.user_id} className="flex animate-rise items-center gap-3 px-4 py-3.5 md:px-5">
-                <Avatar name={name} />
+                <button type="button" aria-label={`${name} 프로필`} onClick={() => setProfileId(m.user_id)} className="shrink-0">
+                  <Avatar name={name} />
+                </button>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">
                     {name}
@@ -487,6 +491,7 @@ function Members({ room, isOwner, onChange }: { room: TeamRoom; isOwner: boolean
       </Card>
 
       <ErrorText>{error}</ErrorText>
+      {profileId && <ProfileModal userId={profileId} onClose={() => setProfileId(null)} />}
 
       <div className="flex justify-end">
         {isOwner ? (

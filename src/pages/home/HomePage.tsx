@@ -16,7 +16,15 @@ import { Link } from 'react-router-dom'
 import { EmptyState, Mascot } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { dDayLabel, daysUntil, formatDate, timeAgo, toDateKey } from '../../lib/format'
-import { SCHEDULE_CATEGORY, type Announcement, type Schedule } from '../../lib/schedule'
+import {
+  SCHEDULE_CATEGORY,
+  itemStyle,
+  mergeSchedules,
+  type Announcement,
+  type CalendarItem,
+  type MySchedule,
+  type Schedule,
+} from '../../lib/schedule'
 import { db } from '../../lib/supabase'
 import { teamColor } from '../../lib/teamColor'
 import { CATEGORY_LABEL, postAuthorName, type PostRow } from '../community/shared'
@@ -29,8 +37,15 @@ type MyTeam = {
 }
 type HomePost = PostRow & { comments: { count: number }[]; post_likes: { count: number }[] }
 
+/** 관리자가 메인에 띄운 항목 */
+type FeaturedItem = { key: string; title: string; to: string; featuredAt: string } & (
+  | { kind: 'schedule'; schedule: Schedule }
+  | { kind: 'announcement'; body: string }
+)
+
 type Data = {
-  schedules: Schedule[]
+  featured: FeaturedItem[]
+  upcoming: CalendarItem[]
   announcements: Announcement[]
   posts: HomePost[]
   recruits: RecruitRow[]
@@ -39,22 +54,23 @@ type Data = {
 
 /**
  * 홈: 크기가 다른 카드(벤토)로 '지금 가장 중요한 것'이 먼저 보이게
- * - 가장 큰 카드: 다음 일정 D-day
- * - 그다음: 내 팀룸, 학과 공지, 모집 중인 팀, 정보방 최근 글
+ * - 가장 큰 카드: 관리자가 메인에 띄운 학과 공지·일정
+ * - 그다음: 내 팀룸, 학과 공지, 모집 중인 팀, 다가오는 일정(학과·내 일정), 정보방 최근 글
  */
 export default function HomePage() {
-  const { profile, isAdmin, displayName } = useAuth()
+  const { profile, displayName } = useAuth()
   const [data, setData] = useState<Data | null>(null)
 
   useEffect(() => {
     if (!profile) return
     const client = db()
     const today = toDateKey(new Date())
+    const notEnded = `ends_on.gte.${today},and(ends_on.is.null,starts_on.gte.${today})`
     void Promise.all([
       client
         .from('schedules')
         .select('id, title, description, category, starts_on, ends_on, announcement_id')
-        .or(`ends_on.gte.${today},and(ends_on.is.null,starts_on.gte.${today})`)
+        .or(notEnded)
         .order('starts_on')
         .limit(4),
       client
@@ -86,9 +102,49 @@ export default function HomePage() {
         .eq('user_id', profile.id)
         .order('joined_at', { ascending: false })
         .limit(3),
-    ]).then(([s, a, p, r, t]) => {
+      client
+        .from('my_schedules')
+        .select('id, title, description, starts_on, ends_on')
+        .or(notEnded)
+        .order('starts_on')
+        .limit(4),
+      client
+        .from('schedules')
+        .select('id, title, description, category, starts_on, ends_on, announcement_id, featured_at')
+        .not('featured_at', 'is', null)
+        .or(notEnded)
+        .order('featured_at', { ascending: false })
+        .order('starts_on')
+        .limit(3),
+      client
+        .from('announcements')
+        .select('id, title, body, featured_at')
+        .not('featured_at', 'is', null)
+        .order('featured_at', { ascending: false })
+        .limit(3),
+    ]).then(([s, a, p, r, t, mine, fs, fa]) => {
+      // 가장 최근에 띄운 항목이 맨 앞 (같은 시각이면 날짜가 빠른 일정이 먼저)
+      const featured: FeaturedItem[] = [
+        ...((fs.data as (Schedule & { featured_at: string })[] | null) ?? []).map((x) => ({
+          kind: 'schedule' as const,
+          key: `schedule-${x.id}`,
+          title: x.title,
+          to: '/notice?tab=calendar',
+          featuredAt: x.featured_at,
+          schedule: x,
+        })),
+        ...((fa.data as { id: string; title: string; body: string; featured_at: string }[] | null) ?? []).map((x) => ({
+          kind: 'announcement' as const,
+          key: `announcement-${x.id}`,
+          title: x.title,
+          to: `/notice?id=${x.id}`,
+          featuredAt: x.featured_at,
+          body: x.body,
+        })),
+      ].sort((x, y) => new Date(y.featuredAt).getTime() - new Date(x.featuredAt).getTime())
       setData({
-        schedules: (s.data as Schedule[] | null) ?? [],
+        featured,
+        upcoming: mergeSchedules((s.data as Schedule[] | null) ?? [], (mine.data as MySchedule[] | null) ?? []).slice(0, 4),
         announcements: (a.data as Announcement[] | null) ?? [],
         posts: (p.data as HomePost[] | null) ?? [],
         recruits: (r.data as RecruitRow[] | null) ?? [],
@@ -104,14 +160,14 @@ export default function HomePage() {
       <div className="animate-rise">
         <p className="text-sm font-semibold text-sub">{today}</p>
         <h1 className="mt-1 text-[26px] font-extrabold tracking-[-0.03em] md:text-[30px]">
-          {isAdmin ? '관리자님, 안녕하세요' : `${displayName}님, 안녕하세요`} 👋
+          {displayName}님, 안녕하세요 👋
         </h1>
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-3 md:mt-6 md:grid-cols-2 md:gap-4 lg:grid-cols-12">
-        {/* 1. 다음 일정 D-day (가장 큰 카드) */}
+        {/* 1. 관리자가 메인에 띄운 학과 공지·일정 */}
         <div className="animate-rise md:col-span-2 lg:col-span-8" style={{ animationDelay: '40ms' }}>
-          <HeroSchedule schedules={data?.schedules ?? null} />
+          <Hero featured={data?.featured ?? null} next={data?.upcoming[0]} />
         </div>
 
         {/* 모바일: 숫자 요약 2칸 */}
@@ -184,7 +240,7 @@ export default function HomePage() {
         </Widget>
 
         {/* 4. 모집 중인 팀 */}
-        <Widget title="모집 중인 팀" icon={UserPlus} to="/community?category=recruit" delay={160} className="md:col-span-1 lg:col-span-8">
+        <Widget title="모집 중인 팀" icon={UserPlus} to="/community?category=recruit" delay={160} className="md:col-span-2 lg:col-span-8">
           {!data ? (
             <Skeleton />
           ) : data.recruits.length === 0 ? (
@@ -198,9 +254,9 @@ export default function HomePage() {
               }
             />
           ) : (
-            <ul className="-mr-5 flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-2 md:overflow-visible md:pr-0">
+            <ul className="-mr-5 no-scrollbar flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] md:overflow-visible md:pr-0">
               {data.recruits.map((r) => (
-                <li key={r.id} className="min-w-[78%] snap-start md:min-w-0">
+                <li key={r.id} className={`snap-start md:min-w-0 ${data.recruits.length === 1 ? 'min-w-full' : 'min-w-[78%]'}`}>
                   <RecruitCard post={r} />
                 </li>
               ))}
@@ -208,8 +264,31 @@ export default function HomePage() {
           )}
         </Widget>
 
-        {/* 5. 정보방 최근 글 */}
-        <Widget title="정보방 최근 글" icon={NotebookText} to="/community" delay={200} className="md:col-span-2 lg:col-span-12">
+        {/* 5. 다가오는 일정: 학과 일정과 내 일정을 배지로 구분 */}
+        <Widget title="다가오는 일정" icon={CalendarDays} to="/notice?tab=calendar" delay={180} className="md:col-span-2 lg:col-span-4">
+          {!data ? (
+            <Skeleton />
+          ) : data.upcoming.length === 0 ? (
+            <EmptyState size="sm" title="예정된 일정이 없어요. 캘린더에서 내 일정을 추가해 보세요." />
+          ) : (
+            <ul className="divide-y divide-black/5">
+              {data.upcoming.map((s) => (
+                <li key={s.id} className="flex items-center gap-2 py-3">
+                  <span className={`shrink-0 rounded-lg px-2 py-1 text-xs font-bold ${s.mine ? itemStyle(s).chip : 'bg-brand-50 text-brand-700'}`}>
+                    {s.mine ? '내 일정' : '학과'}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{s.title}</span>
+                  <span className="num shrink-0 text-xs font-semibold text-sub">
+                    {daysUntil(s.starts_on) < 0 ? '진행 중' : dDayLabel(s.starts_on)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Widget>
+
+        {/* 6. 정보방 최근 글 */}
+        <Widget title="정보방 최근 글" icon={NotebookText} to="/community" delay={200} className="md:col-span-2 lg:col-span-8">
           {!data ? (
             <Skeleton />
           ) : data.posts.length === 0 ? (
@@ -244,67 +323,97 @@ export default function HomePage() {
   )
 }
 
-/** 다음 일정을 크게 보여주는 파란 카드 */
-function HeroSchedule({ schedules }: { schedules: Schedule[] | null }) {
-  const next = schedules?.[0]
-  const rest = schedules?.slice(1, 3) ?? []
-  const todayKey = toDateKey(new Date())
-  const ongoing = next ? next.starts_on <= todayKey : false
-  const left = next ? daysUntil(next.starts_on) : 0
+/** 관리자가 메인에 띄운 학과 공지·일정을 크게 보여주는 파란 카드. 없으면 다음 일정을 작게 표시 */
+function Hero({ featured, next }: { featured: FeaturedItem[] | null; next: CalendarItem | undefined }) {
+  if (!featured) return <div className="h-[132px] animate-pulse rounded-[28px] bg-white" />
+  const main = featured[0]
+  if (!main) return <NextSchedule item={next} />
+
+  const rest = featured.slice(1, 3)
+  const schedule = main.kind === 'schedule' ? main.schedule : null
+  const ongoing = schedule ? schedule.starts_on <= toDateKey(new Date()) : false
+  const left = schedule ? daysUntil(schedule.starts_on) : 0
 
   return (
-    <Link
-      to="/notice?tab=calendar"
-      className="relative block min-h-[300px] overflow-hidden rounded-[28px] bg-hero p-6 text-white transition active:scale-[0.995] md:min-h-[318px] md:p-8"
-    >
+    <div className="relative min-h-[300px] overflow-hidden rounded-[28px] bg-hero p-6 text-white md:min-h-[318px] md:p-8">
       <span className="pointer-events-none absolute -top-20 -right-20 size-[340px] rounded-full bg-white/[0.07]" />
       <Mascot className="pointer-events-none absolute -right-4 -bottom-5 w-[46%] max-w-[300px] drop-shadow-[0_10px_24px_rgb(0_0_0/0.18)] md:-right-1.5 md:-bottom-7" />
+      {/* 카드 전체를 누르면 메인 항목으로 이동 (작은 항목은 각자 링크) */}
+      <Link to={main.to} aria-label={main.title} className="absolute inset-0" />
 
-      <div className="relative max-w-[60%] md:max-w-[62%]">
+      <div className="pointer-events-none relative max-w-[60%] md:max-w-[62%]">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white/85">
-          <CalendarDays className="size-4" />
-          다음 일정
-          {next && (ongoing || left <= 3) && (
+          {schedule ? <CalendarDays className="size-4" /> : <Megaphone className="size-4" />}
+          {schedule ? '다음 일정' : '학과 주요 공지'}
+          {schedule && (ongoing || left <= 3) && (
             <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold text-ink">{ongoing ? '진행 중' : '임박'}</span>
           )}
         </p>
-
-        {!schedules ? (
-          <div className="mt-4 space-y-3">
-            <div className="h-16 w-32 animate-pulse rounded-2xl bg-white/15" />
-            <div className="h-6 w-48 animate-pulse rounded-lg bg-white/15" />
-          </div>
-        ) : !next ? (
+        {schedule ? (
           <>
-            <p className="mt-4 text-3xl font-extrabold tracking-tight md:text-4xl">예정된 일정이 없어요</p>
-            <p className="mt-2 text-[15px] text-white/85">학과 일정이 등록되면 여기에 가장 먼저 보여드릴게요.</p>
+            <p className="num mt-3 text-[64px] leading-none font-black tracking-[-0.04em] md:text-[84px]">
+              {ongoing ? 'D-day' : dDayLabel(schedule.starts_on)}
+            </p>
+            <p className="mt-3 text-xl font-extrabold tracking-[-0.02em] md:text-2xl">{schedule.title}</p>
+            <p className="mt-1.5 text-sm text-white/85 md:text-[15px]">
+              {dateRange(schedule)} · {SCHEDULE_CATEGORY[schedule.category].label}
+            </p>
           </>
         ) : (
           <>
-            <p className="num mt-3 text-[64px] leading-none font-black tracking-[-0.04em] md:text-[84px]">
-              {ongoing ? 'D-day' : dDayLabel(next.starts_on)}
-            </p>
-            <p className="mt-3 text-xl font-extrabold tracking-[-0.02em] md:text-2xl">{next.title}</p>
-            <p className="mt-1.5 text-sm text-white/85 md:text-[15px]">
-              {formatDate(next.starts_on)}
-              {next.ends_on && next.ends_on !== next.starts_on ? ` ~ ${formatDate(next.ends_on)}` : ''} ·{' '}
-              {SCHEDULE_CATEGORY[next.category].label}
-            </p>
-            {rest.length > 0 && (
-              <ul className="mt-5 flex flex-wrap gap-2">
-                {rest.map((s) => (
-                  <li key={s.id} className="max-w-full truncate rounded-xl bg-white/15 px-3 py-2 text-[13px] font-semibold">
-                    <b className="num mr-1.5 text-star">{dDayLabel(s.starts_on) === '마감' ? '진행 중' : dDayLabel(s.starts_on)}</b>
-                    {s.title}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <p className="mt-4 line-clamp-3 text-[28px] leading-tight font-extrabold tracking-[-0.03em] md:text-4xl">{main.title}</p>
+            {main.kind === 'announcement' && <p className="mt-3 line-clamp-3 text-sm text-white/85 md:text-[15px]">{main.body}</p>}
           </>
         )}
+        {rest.length > 0 && (
+          <ul className="mt-5 flex flex-wrap gap-2">
+            {rest.map((item) => (
+              <li key={item.key} className="pointer-events-auto max-w-full">
+                <Link to={item.to} className="block truncate rounded-xl bg-white/15 px-3 py-2 text-[13px] font-semibold hover:bg-white/25">
+                  <b className="num mr-1.5 text-star">
+                    {item.kind === 'announcement'
+                      ? '공지'
+                      : daysUntil(item.schedule.starts_on) < 0
+                        ? '진행 중'
+                        : dDayLabel(item.schedule.starts_on)}
+                  </b>
+                  {item.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+    </div>
+  )
+}
+
+/** 메인에 띄운 항목이 없을 때: 다음 일정을 작은 카드로 */
+function NextSchedule({ item }: { item: CalendarItem | undefined }) {
+  return (
+    <Link
+      to="/notice?tab=calendar"
+      className="flex min-h-[132px] items-center gap-4 rounded-[28px] bg-hero p-6 text-white transition active:scale-[0.995] md:p-8"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-sm font-semibold text-white/85">
+          <CalendarDays className="size-4" />
+          {item ? `다음 일정 · ${item.mine ? '내 일정' : '학과 일정'}` : '다음 일정'}
+        </p>
+        <p className="mt-2 text-xl font-extrabold tracking-[-0.02em] md:text-2xl">{item ? item.title : '예정된 일정이 없어요'}</p>
+        <p className="mt-1 text-sm text-white/85">{item ? dateRange(item) : '캘린더에서 내 일정을 추가해 보세요.'}</p>
+      </div>
+      {item && (
+        <p className="num shrink-0 text-3xl font-black tracking-[-0.04em] md:text-5xl">
+          {daysUntil(item.starts_on) < 0 ? '진행 중' : dDayLabel(item.starts_on)}
+        </p>
+      )}
     </Link>
   )
+}
+
+function dateRange(s: { starts_on: string; ends_on: string | null }) {
+  return formatDate(s.starts_on) + (s.ends_on && s.ends_on !== s.starts_on ? ` ~ ${formatDate(s.ends_on)}` : '')
 }
 
 /** 모집 글 카드: 노란 '모집중' 배지, 마감 D-day, 분야 태그 */
@@ -320,10 +429,10 @@ function RecruitCard({ post }: { post: RecruitRow }) {
       to={`/community/${post.id}`}
       className="flex h-full flex-col gap-2.5 rounded-[20px] bg-tile p-4 transition hover:-translate-y-0.5 active:scale-[0.99] md:p-5"
     >
-      <span className="flex items-center gap-1.5">
-        <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold text-ink">● 모집중</span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-ink">모집중</span>
         {rec?.deadline && (
-          <span className="num rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-semibold text-sub">마감 {dDayLabel(rec.deadline)}</span>
+          <span className="num rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-sub">마감 {dDayLabel(rec.deadline)}</span>
         )}
       </span>
       <span className="line-clamp-2 text-[17px] font-extrabold tracking-[-0.02em]">{rec?.project_name ?? post.title}</span>
@@ -336,7 +445,7 @@ function RecruitCard({ post }: { post: RecruitRow }) {
           ))}
         </span>
       )}
-      <span className="mt-auto flex items-center justify-between pt-1 text-[13px] text-sub">
+      <span className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] whitespace-nowrap text-sub">
         <span className="num">{rec?.headcount ? `${rec.headcount}명 모집` : '인원 협의'}</span>
         <span className="rounded-xl bg-brand-600 px-3.5 py-2 text-[13px] font-bold text-white">자세히 보기</span>
       </span>

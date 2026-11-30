@@ -1,18 +1,33 @@
 import { Check, LogOut, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { CATEGORY_LABEL, type PostCategory } from '../community/shared'
+import { Friends } from './Friends'
+import { Notifications } from './Notifications'
+import { SavedContests } from './SavedContests'
 
-type Tab = 'profile' | 'posts' | 'comments' | 'applications'
+const TABS = [
+  { value: 'profile', label: '내 정보' },
+  { value: 'friends', label: '친구' },
+  { value: 'notifications', label: '알림' },
+  { value: 'contests', label: '관심 공모전' },
+  { value: 'posts', label: '내 글' },
+  { value: 'comments', label: '내 댓글' },
+  { value: 'applications', label: '참여 신청' },
+] as const
+
+type Tab = (typeof TABS)[number]['value']
 
 export default function MyPage() {
   const { profile, isAdmin, displayName, signOut } = useAuth()
-  const [tab, setTab] = useState<Tab>('profile')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'profile'
+  const setTab = (value: Tab) => setParams(value === 'profile' ? {} : { tab: value }, { replace: true })
   if (!profile) return null
 
   return (
@@ -27,7 +42,7 @@ export default function MyPage() {
           {isAdmin ? <ShieldCheck className="size-6" /> : profile.name.slice(0, 1)}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold md:text-2xl">{isAdmin ? displayName : `${displayName}님`}</h1>
+          <h1 className="text-xl font-bold md:text-2xl">{displayName}님</h1>
           <p className="text-sm text-slate-500">
             @{profile.nickname} · {profile.grade ? `${profile.grade}학년` : '졸업생'}
             {isAdmin && ' · 관리자 계정'}
@@ -50,17 +65,16 @@ export default function MyPage() {
         <Tabs
           value={tab}
           onChange={setTab}
-          items={[
-            { value: 'profile', label: '내 정보' },
-            { value: 'posts', label: '내 글' },
-            { value: 'comments', label: '내 댓글' },
-            { value: 'applications', label: '참여 신청' },
-          ]}
+          items={TABS}
+          title="마이페이지 메뉴"
         />
       </div>
 
       <div className="mt-4">
         {tab === 'profile' && <ProfileForm />}
+        {tab === 'friends' && <Friends />}
+        {tab === 'notifications' && <Notifications />}
+        {tab === 'contests' && <SavedContests />}
         {tab === 'posts' && <MyPosts />}
         {tab === 'comments' && <MyComments />}
         {tab === 'applications' && <MyApplications />}
@@ -78,12 +92,21 @@ function ProfileForm() {
     studentId: '',
   })
   const [email, setEmail] = useState('')
+  const [handle, setHandle] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!profile) return
+    void db()
+      .from('profiles')
+      .select('handle')
+      .eq('id', profile.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        setHandle((data as { handle: string } | null)?.handle ?? '')
+      })
     void db()
       .from('profile_private')
       .select('student_id, email')
@@ -115,7 +138,11 @@ function ProfileForm() {
     setBusy(false)
     const failed = p.error ?? priv.error
     if (failed) {
-      setError(failed.code === '23505' ? '이미 사용 중인 닉네임이에요.' : toKoreanError(failed))
+      setError(
+        failed.code !== '23505'
+          ? toKoreanError(failed)
+          : '이미 사용 중인 닉네임이에요.',
+      )
       return
     }
     await refreshProfile()
@@ -137,6 +164,9 @@ function ProfileForm() {
               value={form.nickname}
               onChange={(e) => setForm({ ...form, nickname: e.target.value })}
             />
+          </Field>
+          <Field label="아이디" hint="친구가 나를 찾을 때 쓰는 아이디예요. 바꿀 수 없어요">
+            <input className={`${inputClass} bg-tile text-slate-500`} value={handle} disabled />
           </Field>
           <Field label="학년">
             <select className={inputClass} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>

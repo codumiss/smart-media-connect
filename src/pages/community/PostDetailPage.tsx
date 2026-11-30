@@ -139,6 +139,7 @@ export default function PostDetailPage() {
             신고 또는 관리자 조치로 가려진 글이에요. 작성자와 관리자만 볼 수 있어요.
           </p>
         )}
+        <span className="mb-3 inline-block rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white">{CATEGORY_LABEL[post.category]}</span>
         {editing ? (
           <input
             className={`${inputClass} text-lg font-bold`}
@@ -234,9 +235,9 @@ export default function PostDetailPage() {
 
       {post.recruitments && <RecruitPanel recruitment={post.recruitments} isOwner={isMine} onChange={() => void load()} />}
 
-      <Card className="p-5 md:p-6">
+      <div className="rounded-card border border-brand-100 bg-brand-50 p-4 md:p-6">
         <Comments postId={post.id} />
-      </Card>
+      </div>
     </section>
   )
 }

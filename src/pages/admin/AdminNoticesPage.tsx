@@ -1,29 +1,81 @@
-import { CalendarDays, Megaphone, Pencil, Pin, Trash2 } from 'lucide-react'
+import { CalendarDays, Megaphone, MonitorUp, Pencil, Pin, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Button, Card, EmptyState, ErrorText, Field, Tabs, inputClass } from '../../components/ui'
 import { toKoreanError } from '../../lib/errors'
-import { formatDate } from '../../lib/format'
+import { formatDate, toDateKey } from '../../lib/format'
 import { SCHEDULE_CATEGORY, type Announcement, type Schedule, type ScheduleCategory } from '../../lib/schedule'
 import { db } from '../../lib/supabase'
+
+type Featured = { featured_at: string | null }
+type AdminAnnouncement = Announcement & Featured
+type AdminSchedule = Schedule & Featured
+
+/** 홈 메인에 띄우기 / 내리기 버튼 (가장 최근에 띄운 항목이 홈에서 크게 보임) */
+function FeatureButton({
+  table,
+  id,
+  featured,
+  onChange,
+}: {
+  table: 'announcements' | 'schedules'
+  id: string
+  featured: boolean
+  onChange: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+
+  async function toggle() {
+    setBusy(true)
+    const { error } = await db()
+      .from(table)
+      .update({ featured_at: featured ? null : new Date().toISOString() })
+      .eq('id', id)
+    setBusy(false)
+    if (error) {
+      window.alert(toKoreanError(error))
+      return
+    }
+    await onChange()
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      aria-pressed={featured}
+      onClick={() => void toggle()}
+      className={[
+        'inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:opacity-50',
+        featured ? 'bg-star text-ink' : 'bg-tile text-slate-600 hover:bg-black/5',
+      ].join(' ')}
+    >
+      <MonitorUp className="size-3.5" />
+      {featured ? '메인에서 내리기' : '메인에 띄우기'}
+    </button>
+  )
+}
 
 /** 관리자: 학과 공지 · 학사 일정 등록/수정/삭제 */
 export default function AdminNoticesPage() {
   const [tab, setTab] = useState<'notice' | 'schedule'>('notice')
-  const [announcements, setAnnouncements] = useState<Announcement[]>([])
-  const [schedules, setSchedules] = useState<Schedule[]>([])
+  const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([])
+  const [schedules, setSchedules] = useState<AdminSchedule[]>([])
 
   const load = useCallback(async () => {
     const client = db()
     const [a, s] = await Promise.all([
       client
         .from('announcements')
-        .select('id, title, body, is_pinned, created_at, updated_at')
+        .select('id, title, body, is_pinned, created_at, updated_at, featured_at')
         .order('is_pinned', { ascending: false })
         .order('created_at', { ascending: false }),
-      client.from('schedules').select('id, title, description, category, starts_on, ends_on, announcement_id').order('starts_on'),
+      client
+        .from('schedules')
+        .select('id, title, description, category, starts_on, ends_on, announcement_id, featured_at')
+        .order('starts_on'),
     ])
-    setAnnouncements((a.data as Announcement[] | null) ?? [])
-    setSchedules((s.data as Schedule[] | null) ?? [])
+    setAnnouncements((a.data as AdminAnnouncement[] | null) ?? [])
+    setSchedules((s.data as AdminSchedule[] | null) ?? [])
   }, [])
 
   useEffect(() => {
@@ -34,6 +86,9 @@ export default function AdminNoticesPage() {
     <section>
       <h1 className="text-xl font-bold md:text-2xl">공지·일정 관리</h1>
       <p className="mt-1 text-sm text-slate-500">여기서 등록한 공지와 일정은 학과 일정 화면과 홈에 바로 보여요.</p>
+      <p className="mt-1 text-sm text-slate-500">
+        '메인에 띄우기'를 누르면 홈 맨 위 큰 카드에 표시돼요. 여러 개면 가장 최근에 띄운 항목이 크게 보이고, 끝난 일정은 자동으로 내려가요.
+      </p>
       <div className="mt-5">
         <Tabs
           value={tab}
@@ -55,7 +110,7 @@ export default function AdminNoticesPage() {
   )
 }
 
-function AnnouncementManager({ items, onChange }: { items: Announcement[]; onChange: () => Promise<void> }) {
+function AnnouncementManager({ items, onChange }: { items: AdminAnnouncement[]; onChange: () => Promise<void> }) {
   const empty = { title: '', body: '', isPinned: false }
   const [form, setForm] = useState(empty)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -147,6 +202,7 @@ function AnnouncementManager({ items, onChange }: { items: Announcement[]; onCha
                   <p className="truncate text-sm font-medium">{item.title}</p>
                   <p className="text-xs text-slate-400">{formatDate(item.created_at)}</p>
                 </div>
+                <FeatureButton table="announcements" id={item.id} featured={!!item.featured_at} onChange={onChange} />
                 <button
                   type="button"
                   aria-label="수정"
@@ -181,7 +237,7 @@ function ScheduleManager({
   announcements,
   onChange,
 }: {
-  items: Schedule[]
+  items: AdminSchedule[]
   announcements: Announcement[]
   onChange: () => Promise<void>
 }) {
@@ -310,6 +366,9 @@ function ScheduleManager({
                     {s.ends_on && s.ends_on !== s.starts_on ? ` ~ ${formatDate(s.ends_on)}` : ''}
                   </p>
                 </div>
+                {(s.ends_on ?? s.starts_on) >= toDateKey(new Date()) && (
+                  <FeatureButton table="schedules" id={s.id} featured={!!s.featured_at} onChange={onChange} />
+                )}
                 <button
                   type="button"
                   aria-label="수정"

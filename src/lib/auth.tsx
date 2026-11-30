@@ -9,7 +9,7 @@ type AuthState = {
   /** 세션과 프로필 확인이 끝났는지 (false 동안은 로딩 화면) */
   ready: boolean
   isAdmin: boolean
-  /** 화면에 표시할 이름: 관리자는 '관리자', 일반 회원은 이름 */
+  /** 화면에 표시할 이름 (관리자 여부는 isAdmin 으로 구분) */
   displayName: string
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     ready,
     isAdmin,
-    displayName: isAdmin ? '관리자' : (profile?.name ?? ''),
+    displayName: profile?.name ?? '',
     refreshProfile: async () => {
       await loadProfile(session?.user.id)
     },

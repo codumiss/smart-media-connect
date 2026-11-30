@@ -4,6 +4,7 @@ import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { formatTime } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { ProfileModal } from '../ProfileModal'
 import { ReportButton } from '../ReportButton'
 import { Avatar } from '../ui'
 
@@ -33,6 +34,7 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
   const [error, setError] = useState('')
   const listRef = useRef<HTMLDivElement | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [profileId, setProfileId] = useState<string | null>(null)
   const namesRef = useRef(names)
   useEffect(() => {
     namesRef.current = names
@@ -100,6 +102,16 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
     }
   }, [roomId, loadNames, profile?.id])
 
+  // 보고 있는 방은 읽음 처리 (채팅 목록의 안 읽은 수)
+  useEffect(() => {
+    if (document.visibilityState !== 'visible') return
+    void db()
+      .rpc('mark_chat_read', { p_room_id: roomId })
+      .then(({ error: readError }) => {
+        if (readError) console.warn('[chat] 읽음 처리 실패', readError.message)
+      })
+  }, [roomId, messages.length])
+
   // 새 메시지가 오면 맨 아래로
   useEffect(() => {
     const el = listRef.current
@@ -138,6 +150,7 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
   const isMine = (m: Message) => mine.has(m.id) || (!!m.author_id && m.author_id === profile?.id)
 
   return (
+    <>
     <div className={`flex flex-col overflow-hidden rounded-card bg-white ${className}`}>
       <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-4">
         {messages.length === 0 && (
@@ -151,7 +164,16 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
             prev && (prev.is_anonymous ? prev.anon_label === m.anon_label : prev.author_id === m.author_id)
           return (
             <div key={m.id} className={`group flex animate-rise gap-2 ${me ? 'flex-row-reverse' : ''}`}>
-              {!me && (sameAuthor ? <span className="w-7 shrink-0" /> : <Avatar name={name} size="sm" muted={m.is_anonymous} />)}
+              {!me &&
+                (sameAuthor ? (
+                  <span className="w-7 shrink-0" />
+                ) : m.author_id ? (
+                  <button type="button" aria-label={`${name} 프로필`} onClick={() => setProfileId(m.author_id)} className="shrink-0 self-start">
+                    <Avatar name={name} size="sm" />
+                  </button>
+                ) : (
+                  <Avatar name={name} size="sm" muted={m.is_anonymous} />
+                ))}
               <div className={`flex max-w-[78%] flex-col ${me ? 'items-end' : 'items-start'}`}>
                 {!me && !sameAuthor && <span className="mb-1 text-xs text-slate-500">{name}</span>}
                 <div className={`flex items-end gap-1.5 ${me ? 'flex-row-reverse' : ''}`}>
@@ -221,5 +243,7 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
         </button>
       </form>
     </div>
+    {profileId && <ProfileModal userId={profileId} onClose={() => setProfileId(null)} />}
+    </>
   )
 }

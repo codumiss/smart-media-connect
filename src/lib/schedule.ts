@@ -10,6 +10,32 @@ export type Schedule = {
   announcement_id: string | null
 }
 
+/** 내 일정: 본인만 볼 수 있는 개인 일정 */
+export type MySchedule = {
+  id: string
+  title: string
+  description: string | null
+  starts_on: string
+  ends_on: string | null
+}
+
+/** 캘린더에 함께 보여줄 일정. mine 으로 학과 일정과 내 일정을 구분 */
+export type CalendarItem = (Schedule & { mine: false }) | (MySchedule & { mine: true })
+
+export const MY_SCHEDULE_STYLE = { label: '내 일정', dot: 'bg-violet-500', chip: 'bg-violet-50 text-violet-700' }
+
+export function itemStyle(item: CalendarItem) {
+  return item.mine ? MY_SCHEDULE_STYLE : SCHEDULE_CATEGORY[item.category]
+}
+
+/** 학과 일정과 내 일정을 날짜순으로 합침 */
+export function mergeSchedules(schedules: Schedule[], mine: MySchedule[]): CalendarItem[] {
+  return [
+    ...schedules.map((s) => ({ ...s, mine: false as const })),
+    ...mine.map((s) => ({ ...s, mine: true as const })),
+  ].sort((a, b) => a.starts_on.localeCompare(b.starts_on))
+}
+
 export type Announcement = {
   id: string
   title: string
@@ -28,7 +54,7 @@ export const SCHEDULE_CATEGORY: Record<ScheduleCategory, { label: string; dot: s
 }
 
 /** 일정이 그 날짜에 걸쳐 있는지 (dateKey: 'YYYY-MM-DD') */
-export function isOnDate(schedule: Schedule, dateKey: string) {
+export function isOnDate(schedule: Pick<Schedule, 'starts_on' | 'ends_on'>, dateKey: string) {
   const end = schedule.ends_on ?? schedule.starts_on
   return schedule.starts_on <= dateKey && dateKey <= end
 }

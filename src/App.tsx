@@ -51,6 +51,7 @@ export default function App() {
               <Route path="chat/:id" element={<ChatRoomPage />} />
               <Route path="notice" element={<NoticePage />} />
               <Route path="community" element={<CommunityPage />} />
+              <Route path="community/rooms/:id" element={<ChatRoomPage />} />
               <Route path="community/new" element={<PostWritePage />} />
               <Route path="community/:id" element={<PostDetailPage />} />
               <Route path="team" element={<TeamRoomPage />} />

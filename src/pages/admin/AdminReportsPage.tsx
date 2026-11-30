@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Overlay } from '../../components/ui'
 import { useAdminAlerts } from '../../lib/adminAlerts'
 import { toKoreanError } from '../../lib/errors'
 import { db } from '../../lib/supabase'
@@ -154,8 +155,9 @@ export default function AdminReportsPage() {
       </div>
 
       {selected && (
+        <Overlay>
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-0 md:items-center md:p-4">
-          <div className="w-full max-w-lg rounded-t-2xl bg-white p-5 md:rounded-2xl md:p-6">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 md:rounded-2xl md:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-slate-500">{formatDate(selected.created_at)}</p>
@@ -217,6 +219,7 @@ export default function AdminReportsPage() {
             </div>
           </div>
         </div>
+        </Overlay>
       )}
     </section>
   )

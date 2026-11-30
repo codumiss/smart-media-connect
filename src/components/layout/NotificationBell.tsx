@@ -3,17 +3,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { timeAgo } from '../../lib/format'
+import { NOTIFICATION_COLUMNS, emitNotificationsChanged, onNotificationsChanged, type Notification } from '../../lib/notifications'
 import { supabase } from '../../lib/supabase'
-
-type Notification = {
-  id: string
-  type: string
-  title: string
-  body: string | null
-  link: string | null
-  is_read: boolean
-  created_at: string
-}
 
 /**
  * 알림 벨: 참여 신청, 승인 결과, 팀원 참여, (관리자) 신고 알림
@@ -31,7 +22,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'header
     if (!supabase || !profile) return
     const { data } = await supabase
       .from('notifications')
-      .select('id, type, title, body, link, is_read, created_at')
+      .select(NOTIFICATION_COLUMNS)
       .order('created_at', { ascending: false })
       .limit(30)
     setItems((data as Notification[] | null) ?? [])
@@ -54,6 +45,9 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'header
     }
   }, [profile, load, channelId])
 
+  // 알림 페이지에서 읽음·삭제하면 벨도 다시 불러옴
+  useEffect(() => onNotificationsChanged(() => void load()), [load])
+
   // 바깥을 누르면 닫기
   useEffect(() => {
     if (!open) return
@@ -71,6 +65,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'header
     if (!item.is_read && supabase) {
       setItems((prev) => prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n)))
       await supabase.from('notifications').update({ is_read: true }).eq('id', item.id)
+      emitNotificationsChanged()
     }
     if (item.link) navigate(item.link)
   }
@@ -79,6 +74,7 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'header
     if (!supabase || unread === 0) return
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })))
     await supabase.from('notifications').update({ is_read: true }).eq('is_read', false)
+    emitNotificationsChanged()
   }
 
   return (
@@ -134,6 +130,16 @@ export function NotificationBell({ placement }: { placement: 'sidebar' | 'header
               ))}
             </ul>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              navigate('/mypage?tab=notifications')
+            }}
+            className="border-t border-slate-100 px-4 py-3 text-center text-sm font-semibold text-brand-600 hover:bg-tile"
+          >
+            알림 전체 보기
+          </button>
         </div>
       )}
     </div>
