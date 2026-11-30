@@ -344,7 +344,7 @@ function Hero({ featured, next }: { featured: FeaturedItem[] | null; next: Calen
       <div className="pointer-events-none relative max-w-[60%] md:max-w-[62%]">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white/85">
           {schedule ? <CalendarDays className="size-4" /> : <Megaphone className="size-4" />}
-          {schedule ? '학과 주요 일정' : '학과 주요 공지'}
+          {schedule ? '다음 일정' : '학과 주요 공지'}
           {schedule && (ongoing || left <= 3) && (
             <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold text-ink">{ongoing ? '진행 중' : '임박'}</span>
           )}

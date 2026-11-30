@@ -105,6 +105,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `..._team_rooms_owner_select.sql` | 팀룸 생성 직후 방장이 결과를 받을 수 있게 조회 정책 수정 |
 | `..._contests_tasks.sql` | 공모전·관심 공모전, 모집 글↔공모전 연결, 팀룸 할 일(담당자 알림), 댓글 알림 |
 | `..._featured_my_schedules.sql` | 홈 메인 배너 지정(featured_at), 내 일정(본인만 조회) |
+| `..._chat_join_friends.sql` | 소통방 참여·비밀번호·인원수, 회원 아이디(handle), 친구, 가입 시 닉네임 중복 차단 |
 
 권한 규칙 (RLS)
 
@@ -122,6 +123,8 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `start_direct_chat(p_user_id)` | 1:1 채팅방 열기 → 채팅방 id |
 | `respond_application(p_application_id, p_accept)` | 모집 글 작성자가 신청 승인/거절 |
 | `is_nickname_available(p_nickname)` | 닉네임 중복 확인 |
+| `create_chat_room` / `join_chat_room` / `chat_member_counts` | 소통방 만들기(비밀번호 선택) / 참여 / 인원수 |
+| `send_friend_request(p_user_id)` / `accept_friend_request(p_id)` | 친구 신청 / 수락 |
 | `handle_report` / `moderate_content` / `admin_report_detail` / `set_user_role` | 관리자 전용 |
 
 > **새 테이블을 만들 때**: 기본으로 아무 권한이 없습니다. `enable row level security` + 정책 + `grant` 를 같이 작성하고, `supabase/migrations/` 에 SQL 파일로 남겨 주세요.

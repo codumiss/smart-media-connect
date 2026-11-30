@@ -1,18 +1,32 @@
 import { Check, LogOut, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
+import { HANDLE_PATTERN } from '../../lib/friends'
 import { timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { CATEGORY_LABEL, type PostCategory } from '../community/shared'
+import { Friends } from './Friends'
+import { Notifications } from './Notifications'
 
-type Tab = 'profile' | 'posts' | 'comments' | 'applications'
+const TABS = [
+  { value: 'profile', label: '내 정보' },
+  { value: 'friends', label: '친구' },
+  { value: 'notifications', label: '알림' },
+  { value: 'posts', label: '내 글' },
+  { value: 'comments', label: '내 댓글' },
+  { value: 'applications', label: '참여 신청' },
+] as const
+
+type Tab = (typeof TABS)[number]['value']
 
 export default function MyPage() {
   const { profile, isAdmin, displayName, signOut } = useAuth()
-  const [tab, setTab] = useState<Tab>('profile')
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = TABS.find((t) => t.value === params.get('tab'))?.value ?? 'profile'
+  const setTab = (value: Tab) => setParams(value === 'profile' ? {} : { tab: value }, { replace: true })
   if (!profile) return null
 
   return (
@@ -50,17 +64,14 @@ export default function MyPage() {
         <Tabs
           value={tab}
           onChange={setTab}
-          items={[
-            { value: 'profile', label: '내 정보' },
-            { value: 'posts', label: '내 글' },
-            { value: 'comments', label: '내 댓글' },
-            { value: 'applications', label: '참여 신청' },
-          ]}
+          items={[...TABS]}
         />
       </div>
 
       <div className="mt-4">
         {tab === 'profile' && <ProfileForm />}
+        {tab === 'friends' && <Friends />}
+        {tab === 'notifications' && <Notifications />}
         {tab === 'posts' && <MyPosts />}
         {tab === 'comments' && <MyComments />}
         {tab === 'applications' && <MyApplications />}
@@ -76,6 +87,7 @@ function ProfileForm() {
     nickname: profile?.nickname ?? '',
     grade: profile?.grade ? String(profile.grade) : '',
     studentId: '',
+    handle: '',
   })
   const [email, setEmail] = useState('')
   const [saved, setSaved] = useState(false)
@@ -84,6 +96,15 @@ function ProfileForm() {
 
   useEffect(() => {
     if (!profile) return
+    void db()
+      .from('profiles')
+      .select('handle')
+      .eq('id', profile.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        const handle = (data as { handle: string } | null)?.handle
+        if (handle) setForm((f) => ({ ...f, handle }))
+      })
     void db()
       .from('profile_private')
       .select('student_id, email')
@@ -102,20 +123,27 @@ function ProfileForm() {
     if (!form.name.trim()) return setError('이름을 입력해 주세요.')
     if (form.nickname.trim().length < 2) return setError('닉네임은 2자 이상이어야 해요.')
     if (form.studentId && !/^[0-9]{6,12}$/.test(form.studentId)) return setError('학번은 숫자 6~12자리로 입력해 주세요.')
+    if (!HANDLE_PATTERN.test(form.handle)) return setError('아이디는 영어 소문자·숫자·밑줄(_) 4~20자로 입력해 주세요.')
     setBusy(true)
     setError('')
     const client = db()
     const [p, priv] = await Promise.all([
       client
         .from('profiles')
-        .update({ name: form.name.trim(), nickname: form.nickname.trim(), grade: form.grade ? Number(form.grade) : null })
+        .update({ name: form.name.trim(), nickname: form.nickname.trim(), handle: form.handle, grade: form.grade ? Number(form.grade) : null })
         .eq('id', profile.id),
       client.from('profile_private').update({ student_id: form.studentId || null }).eq('id', profile.id),
     ])
     setBusy(false)
     const failed = p.error ?? priv.error
     if (failed) {
-      setError(failed.code === '23505' ? '이미 사용 중인 닉네임이에요.' : toKoreanError(failed))
+      setError(
+        failed.code !== '23505'
+          ? toKoreanError(failed)
+          : failed.message.includes('handle')
+            ? '이미 사용 중인 아이디예요.'
+            : '이미 사용 중인 닉네임이에요.',
+      )
       return
     }
     await refreshProfile()
@@ -136,6 +164,15 @@ function ProfileForm() {
               maxLength={20}
               value={form.nickname}
               onChange={(e) => setForm({ ...form, nickname: e.target.value })}
+            />
+          </Field>
+          <Field label="아이디" hint="친구가 나를 찾을 때 쓰는 나만의 아이디예요">
+            <input
+              className={inputClass}
+              maxLength={20}
+              autoCapitalize="none"
+              value={form.handle}
+              onChange={(e) => setForm({ ...form, handle: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
             />
           </Field>
           <Field label="학년">

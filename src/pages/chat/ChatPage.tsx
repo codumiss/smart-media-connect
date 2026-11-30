@@ -1,4 +1,4 @@
-import { ChevronRight, MessagesSquare, Plus, VenetianMask } from 'lucide-react'
+import { ChevronRight, Lock, MessagesSquare, Plus, Users, VenetianMask } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorText, Field, Modal, PageHeader, Spinner, Tabs, inputClass } from '../../components/ui'
@@ -6,12 +6,14 @@ import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { JoinRoomForm, joinRoom } from './JoinRoomForm'
 
 type OpenRoom = {
   id: string
   name: string
   description: string | null
   is_anonymous: boolean
+  has_password: boolean
   last_message_at: string | null
 }
 
@@ -21,13 +23,20 @@ type DirectRoom = {
   chat_members: { user_id: string; profiles: { name: string } | null }[]
 }
 
+/** 전체: 모든 소통방 둘러보기 / 참여한 방: 내가 들어간 방과 1:1 대화 */
+type Scope = 'all' | 'joined'
 type Filter = 'all' | 'named' | 'anon' | 'direct'
 
-/** 목록 하나에 모든 방을 두고, 위쪽 칩으로 골라 보기 (탭으로 나누면 방을 찾기 어려워짐) */
+/** 소통: 전체 방 둘러보기와 내가 참여한 방. 방은 '참여'를 눌러야 들어갈 수 있음 */
 export default function ChatPage() {
   const { profile } = useAuth()
   const navigate = useNavigate()
+  const [scope, setScope] = useState<Scope>('all')
   const [filter, setFilter] = useState<Filter>('all')
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [joining, setJoining] = useState<OpenRoom | null>(null)
+  const [joinBusy, setJoinBusy] = useState(false)
+  const [error, setError] = useState('')
   const [openRooms, setOpenRooms] = useState<OpenRoom[]>([])
   const [directRooms, setDirectRooms] = useState<DirectRoom[]>([])
   const [joined, setJoined] = useState<Set<string>>(new Set())
@@ -37,10 +46,10 @@ export default function ChatPage() {
   const load = useCallback(async () => {
     if (!profile) return
     const client = db()
-    const [openRes, directRes, joinedRes] = await Promise.all([
+    const [openRes, directRes, joinedRes, countRes] = await Promise.all([
       client
         .from('chat_rooms')
-        .select('id, name, description, is_anonymous, last_message_at')
+        .select('id, name, description, is_anonymous, has_password, last_message_at')
         .eq('kind', 'open')
         .order('last_message_at', { ascending: false, nullsFirst: false }),
       client
@@ -49,7 +58,11 @@ export default function ChatPage() {
         .eq('kind', 'direct')
         .order('last_message_at', { ascending: false, nullsFirst: false }),
       client.from('chat_members').select('room_id').eq('user_id', profile.id),
+      client.rpc('chat_member_counts'),
     ])
+    if (openRes.error) setError(toKoreanError(openRes.error))
+    const countRows = (countRes.data as { room_id: string; member_count: number }[] | null) ?? []
+    setCounts(Object.fromEntries(countRows.map((c) => [c.room_id, c.member_count])))
     setOpenRooms((openRes.data as OpenRoom[] | null) ?? [])
     // 관리자는 모든 1:1 방이 조회되므로 내가 들어간 방만 표시
     setDirectRooms(
@@ -62,6 +75,21 @@ export default function ChatPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // 비밀번호가 있으면 입력 창을 열고, 없으면 바로 참여
+  async function join(room: OpenRoom) {
+    if (room.has_password) {
+      setJoining(room)
+      return
+    }
+    setJoinBusy(true)
+    const message = await joinRoom(room.id)
+    setJoinBusy(false)
+    setError(message)
+    if (!message) navigate(`/chat/${room.id}`)
+  }
+
+  const joinedOpen = openRooms.filter((r) => joined.has(r.id))
 
   return (
     <section>
@@ -77,17 +105,42 @@ export default function ChatPage() {
         }
       />
 
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <Tabs
-          value={filter}
-          onChange={setFilter}
+          value={scope}
+          onChange={(value) => {
+            setScope(value)
+            setFilter('all')
+          }}
           items={[
             { value: 'all', label: '전체' },
-            { value: 'named', label: '실명방' },
-            { value: 'anon', label: '익명방' },
-            { value: 'direct', label: `1:1${directRooms.length ? ` ${directRooms.length}` : ''}` },
+            { value: 'joined', label: `내가 참여한 방 ${joinedOpen.length + directRooms.length}` },
           ]}
         />
+        <div className="flex gap-1 overflow-x-auto" role="group" aria-label="방 종류">
+          {(
+            [
+              { value: 'all', label: '모두' },
+              { value: 'named', label: '실명방' },
+              { value: 'anon', label: '익명방' },
+              ...(scope === 'joined' ? [{ value: 'direct', label: '1:1' } as const] : []),
+            ] as { value: Filter; label: string }[]
+          ).map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={filter === f.value}
+              onClick={() => setFilter(f.value)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${filter === f.value ? 'bg-brand-600 text-white' : 'bg-white text-sub hover:bg-tile'}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-3">
+        <ErrorText>{error}</ErrorText>
       </div>
 
       <Card className="mt-4 overflow-hidden">
@@ -96,15 +149,17 @@ export default function ChatPage() {
         ) : (
           (() => {
             const shownOpen =
-              filter === 'direct' ? [] : openRooms.filter((r) => filter === 'all' || (filter === 'anon') === r.is_anonymous)
-            const shownDirect = filter === 'all' || filter === 'direct' ? directRooms : []
+              filter === 'direct' ? [] : (scope === 'joined' ? joinedOpen : openRooms).filter((r) => filter === 'all' || (filter === 'anon') === r.is_anonymous)
+            const shownDirect = scope === 'joined' && (filter === 'all' || filter === 'direct') ? directRooms : []
             if (shownOpen.length + shownDirect.length === 0) {
               return (
                 <EmptyState
                   title={
                     filter === 'direct'
                       ? "1:1 대화가 없어요. 정보방 글이나 팀원 목록에서 '1:1 대화'를 눌러 시작할 수 있어요."
-                      : '아직 방이 없어요. 첫 방을 만들어 보세요.'
+                      : scope === 'joined'
+                        ? '참여한 방이 없어요. 전체에서 방을 둘러보고 참여해 보세요.'
+                        : '아직 방이 없어요. 첫 방을 만들어 보세요.'
                   }
                 />
               )
@@ -112,10 +167,14 @@ export default function ChatPage() {
             return (
               <ul className="divide-y divide-black/5">
                 {shownOpen.map((room, i) => (
-                  <li key={room.id} className="animate-rise" style={{ animationDelay: `${i * 40}ms` }}>
+                  <li
+                    key={room.id}
+                    className={`flex animate-rise items-center ${room.is_anonymous ? 'bg-slate-900/[0.03] hover:bg-slate-900/[0.06]' : 'hover:bg-tile'}`}
+                    style={{ animationDelay: `${i * 40}ms` }}
+                  >
                     <Link
                       to={`/chat/${room.id}`}
-                      className={`flex items-center gap-3 px-4 py-4 md:px-5 ${room.is_anonymous ? 'bg-slate-900/[0.03] hover:bg-slate-900/[0.06]' : 'hover:bg-tile'}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 px-4 py-4 md:px-5"
                     >
                       <span
                         className={[
@@ -133,6 +192,7 @@ export default function ChatPage() {
                           ) : (
                             <span className="shrink-0 rounded-full bg-black/5 px-2 py-0.5 text-[11px] font-semibold text-sub">실명</span>
                           )}
+                          {room.has_password && <Lock aria-label="비밀방" className="size-3.5 shrink-0 text-sub" />}
                           {joined.has(room.id) && (
                             <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
                               참여 중
@@ -140,10 +200,19 @@ export default function ChatPage() {
                           )}
                         </p>
                         <p className="truncate text-sm text-sub">{room.description ?? '설명 없음'}</p>
+                        <p className="num mt-0.5 flex items-center gap-1 text-xs text-sub">
+                          <Users className="size-3.5" />
+                          {counts[room.id] ?? 0}명 참여 중
+                        </p>
                       </div>
                       {room.last_message_at && <span className="shrink-0 text-xs text-sub">{timeAgo(room.last_message_at)}</span>}
-                      <ChevronRight className="size-4 shrink-0 text-slate-300" />
+                      {joined.has(room.id) && <ChevronRight className="size-4 shrink-0 text-slate-300" />}
                     </Link>
+                    {!joined.has(room.id) && (
+                      <Button size="sm" className="mr-4 shrink-0 md:mr-5" disabled={joinBusy} onClick={() => void join(room)}>
+                        참여
+                      </Button>
+                    )}
                   </li>
                 ))}
                 {shownDirect.map((room) => {
@@ -171,6 +240,15 @@ export default function ChatPage() {
         )}
       </Card>
 
+      {joining && (
+        <Modal title={`${joining.name} 참여`} onClose={() => setJoining(null)}>
+          <JoinRoomForm
+            roomId={joining.id}
+            hasPassword={joining.has_password}
+            onJoined={() => navigate(`/chat/${joining.id}`)}
+          />
+        </Modal>
+      )}
       {creating && <CreateRoomModal onClose={() => setCreating(false)} onCreated={(id) => navigate(`/chat/${id}`)} />}
     </section>
   )
@@ -180,24 +258,31 @@ function CreateRoomModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [anonymous, setAnonymous] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
+    if (locked && password.length < 4) {
+      setError('비밀번호는 4자 이상으로 입력해 주세요.')
+      return
+    }
     setSubmitting(true)
-    const { data, error: insertError } = await db()
-      .from('chat_rooms')
-      .insert({ name: name.trim(), description: description.trim() || null, is_anonymous: anonymous })
-      .select('id')
-      .single()
+    const { data, error: insertError } = await db().rpc('create_chat_room', {
+      p_name: name.trim(),
+      p_description: description.trim(),
+      p_anonymous: anonymous,
+      p_password: locked ? password : null,
+    })
     setSubmitting(false)
     if (insertError || !data) {
       setError(toKoreanError(insertError))
       return
     }
-    onCreated(data.id as string)
+    onCreated(data as string)
   }
 
   return (
@@ -233,6 +318,27 @@ function CreateRoomModal({ onClose, onCreated }: { onClose: () => void; onCreate
             </button>
           ))}
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={locked}
+            onChange={(e) => setLocked(e.target.checked)}
+            className="size-4 accent-brand-600"
+          />
+          비밀번호 설정 (비밀방)
+        </label>
+        {locked && (
+          <Field label="방 비밀번호" hint="4~20자. 참여하려면 이 비밀번호를 입력해야 해요">
+            <input
+              type="password"
+              autoComplete="new-password"
+              maxLength={20}
+              className={inputClass}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+        )}
         <ErrorText>{error}</ErrorText>
         <Button type="submit" className="w-full" disabled={submitting || !name.trim()}>
           만들기
