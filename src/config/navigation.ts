@@ -56,7 +56,7 @@ export const NAV_ITEMS: NavItem[] = [
     path: '/community',
     label: '정보방',
     icon: NotebookText,
-    description: '카테고리별 게시판과 익명·실명 소통방',
+    description: '카테고리별 정보 공유와 익명·실명 소통방',
     plannedFeatures: ['카테고리별 게시판', '게시글 등록/수정/삭제', '댓글', '공감/좋아요', '검색', '팀원 모집 게시글'],
     mobileTab: true,
   },

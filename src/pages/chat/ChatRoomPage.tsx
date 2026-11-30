@@ -72,7 +72,7 @@ export default function ChatRoomPage() {
     }
   }, [load, show])
 
-  const listPath = room?.kind === 'open' ? '/community?view=rooms' : '/chat'
+  const listPath = room?.kind === 'open' ? '/community?category=free' : '/chat'
 
   async function invite(userIds: string[]) {
     const { error: inviteError } = await db().rpc('invite_to_group', { p_room_id: id, p_user_ids: userIds })

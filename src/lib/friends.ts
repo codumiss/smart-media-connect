@@ -17,8 +17,6 @@ export type Friendship = {
 
 export const PUBLIC_PROFILE_COLUMNS = 'id, name, nickname, grade, handle'
 
-export const HANDLE_PATTERN = /^[a-z0-9_]{4,20}$/
-
 /** 나와 상대 사이의 친구 관계 (RLS 로 내가 포함된 행만 조회됨) */
 export async function fetchFriendship(otherId: string) {
   const { data } = await db()

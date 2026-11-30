@@ -351,6 +351,12 @@ function ContestDetail({
             </Link>
           )}
         </div>
+        {recruits?.some((r) => r.status === 'open') && (
+          <Link to={`/community?category=recruit&contest=${c.id}`} className={`${buttonClass('secondary', 'sm')} mt-3 w-full`}>
+            <Users className="size-3.5" />
+            모집 중인 팀 확인하기 ({recruits.filter((r) => r.status === 'open').length})
+          </Link>
+        )}
         {recruits === null ? (
           <Spinner className="py-4" />
         ) : recruits.length === 0 ? (

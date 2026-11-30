@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { MessageCircle, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ReportButton } from '../../components/ReportButton'
 import { Avatar, Button, ErrorText } from '../../components/ui'
@@ -82,16 +82,17 @@ export function Comments({ postId }: { postId: string }) {
 
   return (
     <div>
-      <h2 className="font-semibold">
-        댓글 <span className="text-slate-400">{comments.length}</span>
+      <h2 className="flex items-center gap-1.5 font-bold text-brand-700">
+        <MessageCircle className="size-4" />
+        댓글 <span className="num">{comments.length}</span>
       </h2>
 
-      <ul className="mt-3 space-y-4">
+      <ul className="mt-3 space-y-2">
         {comments.map((comment) => {
           const name = comment.is_anonymous ? '익명' : (comment.author?.nickname ?? '탈퇴한 회원')
           const isMine = mine.has(comment.id)
           return (
-            <li key={comment.id} className="flex animate-rise gap-3">
+            <li key={comment.id} className="flex animate-rise gap-3 rounded-2xl bg-white p-3.5">
               <Avatar name={name} size="sm" muted={comment.is_anonymous} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-xs">
@@ -122,7 +123,7 @@ export function Comments({ postId }: { postId: string }) {
         })}
       </ul>
 
-      <form onSubmit={submit} className="mt-5 rounded-2xl bg-white p-3">
+      <form onSubmit={submit} className="mt-4 rounded-2xl border border-brand-200 bg-white p-3">
         <textarea
           value={body}
           onChange={(e) => setBody(e.target.value)}

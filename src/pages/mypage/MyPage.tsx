@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
-import { HANDLE_PATTERN } from '../../lib/friends'
 import { timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { CATEGORY_LABEL, type PostCategory } from '../community/shared'
@@ -91,9 +90,9 @@ function ProfileForm() {
     nickname: profile?.nickname ?? '',
     grade: profile?.grade ? String(profile.grade) : '',
     studentId: '',
-    handle: '',
   })
   const [email, setEmail] = useState('')
+  const [handle, setHandle] = useState('')
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -106,8 +105,7 @@ function ProfileForm() {
       .eq('id', profile.id)
       .maybeSingle()
       .then(({ data }) => {
-        const handle = (data as { handle: string } | null)?.handle
-        if (handle) setForm((f) => ({ ...f, handle }))
+        setHandle((data as { handle: string } | null)?.handle ?? '')
       })
     void db()
       .from('profile_private')
@@ -127,14 +125,13 @@ function ProfileForm() {
     if (!form.name.trim()) return setError('이름을 입력해 주세요.')
     if (form.nickname.trim().length < 2) return setError('닉네임은 2자 이상이어야 해요.')
     if (form.studentId && !/^[0-9]{6,12}$/.test(form.studentId)) return setError('학번은 숫자 6~12자리로 입력해 주세요.')
-    if (!HANDLE_PATTERN.test(form.handle)) return setError('아이디는 영어 소문자·숫자·밑줄(_) 4~20자로 입력해 주세요.')
     setBusy(true)
     setError('')
     const client = db()
     const [p, priv] = await Promise.all([
       client
         .from('profiles')
-        .update({ name: form.name.trim(), nickname: form.nickname.trim(), handle: form.handle, grade: form.grade ? Number(form.grade) : null })
+        .update({ name: form.name.trim(), nickname: form.nickname.trim(), grade: form.grade ? Number(form.grade) : null })
         .eq('id', profile.id),
       client.from('profile_private').update({ student_id: form.studentId || null }).eq('id', profile.id),
     ])
@@ -144,9 +141,7 @@ function ProfileForm() {
       setError(
         failed.code !== '23505'
           ? toKoreanError(failed)
-          : failed.message.includes('handle')
-            ? '이미 사용 중인 아이디예요.'
-            : '이미 사용 중인 닉네임이에요.',
+          : '이미 사용 중인 닉네임이에요.',
       )
       return
     }
@@ -170,14 +165,8 @@ function ProfileForm() {
               onChange={(e) => setForm({ ...form, nickname: e.target.value })}
             />
           </Field>
-          <Field label="아이디" hint="친구가 나를 찾을 때 쓰는 나만의 아이디예요">
-            <input
-              className={inputClass}
-              maxLength={20}
-              autoCapitalize="none"
-              value={form.handle}
-              onChange={(e) => setForm({ ...form, handle: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
-            />
+          <Field label="아이디" hint="친구가 나를 찾을 때 쓰는 아이디예요. 바꿀 수 없어요">
+            <input className={`${inputClass} bg-tile text-slate-500`} value={handle} disabled />
           </Field>
           <Field label="학년">
             <select className={inputClass} value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>

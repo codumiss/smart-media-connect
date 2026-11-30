@@ -1,7 +1,7 @@
 export type PostCategory = 'notice' | 'equipment' | 'contest' | 'recruit' | 'free'
 
 export const CATEGORIES: { value: PostCategory; label: string; description: string }[] = [
-  { value: 'free', label: '자유', description: '질문, 정보 공유, 학교생활 이야기' },
+  { value: 'free', label: '자유', description: '소통방과 자유로운 이야기' },
   { value: 'recruit', label: '팀원 모집', description: '공모전·프로젝트·스터디 팀원 모집' },
   { value: 'contest', label: '공모전·대외활동', description: '공모전, 캠프, 해커톤, 교육 프로그램' },
   { value: 'equipment', label: '장비·실습실', description: '실습실 이용, 장비 사용법, 기자재 질문' },

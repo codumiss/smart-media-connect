@@ -240,7 +240,7 @@ export default function HomePage() {
         </Widget>
 
         {/* 4. 모집 중인 팀 */}
-        <Widget title="모집 중인 팀" icon={UserPlus} to="/community?category=recruit" delay={160} className="md:col-span-1 lg:col-span-8">
+        <Widget title="모집 중인 팀" icon={UserPlus} to="/community?category=recruit" delay={160} className="md:col-span-2 lg:col-span-8">
           {!data ? (
             <Skeleton />
           ) : data.recruits.length === 0 ? (
@@ -254,9 +254,9 @@ export default function HomePage() {
               }
             />
           ) : (
-            <ul className="-mr-5 no-scrollbar flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-2 md:overflow-visible md:pr-0">
+            <ul className="-mr-5 no-scrollbar flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] md:overflow-visible md:pr-0">
               {data.recruits.map((r) => (
-                <li key={r.id} className="min-w-[78%] snap-start md:min-w-0">
+                <li key={r.id} className={`snap-start md:min-w-0 ${data.recruits.length === 1 ? 'min-w-full' : 'min-w-[78%]'}`}>
                   <RecruitCard post={r} />
                 </li>
               ))}
@@ -265,7 +265,7 @@ export default function HomePage() {
         </Widget>
 
         {/* 5. 다가오는 일정: 학과 일정과 내 일정을 배지로 구분 */}
-        <Widget title="다가오는 일정" icon={CalendarDays} to="/notice?tab=calendar" delay={180} className="lg:col-span-4">
+        <Widget title="다가오는 일정" icon={CalendarDays} to="/notice?tab=calendar" delay={180} className="md:col-span-2 lg:col-span-4">
           {!data ? (
             <Skeleton />
           ) : data.upcoming.length === 0 ? (
@@ -429,10 +429,10 @@ function RecruitCard({ post }: { post: RecruitRow }) {
       to={`/community/${post.id}`}
       className="flex h-full flex-col gap-2.5 rounded-[20px] bg-tile p-4 transition hover:-translate-y-0.5 active:scale-[0.99] md:p-5"
     >
-      <span className="flex items-center gap-1.5">
-        <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold text-ink">● 모집중</span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="rounded-full bg-star px-2.5 py-0.5 text-xs font-bold whitespace-nowrap text-ink">모집중</span>
         {rec?.deadline && (
-          <span className="num rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-semibold text-sub">마감 {dDayLabel(rec.deadline)}</span>
+          <span className="num rounded-full bg-black/5 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-sub">마감 {dDayLabel(rec.deadline)}</span>
         )}
       </span>
       <span className="line-clamp-2 text-[17px] font-extrabold tracking-[-0.02em]">{rec?.project_name ?? post.title}</span>
@@ -445,7 +445,7 @@ function RecruitCard({ post }: { post: RecruitRow }) {
           ))}
         </span>
       )}
-      <span className="mt-auto flex items-center justify-between pt-1 text-[13px] text-sub">
+      <span className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] whitespace-nowrap text-sub">
         <span className="num">{rec?.headcount ? `${rec.headcount}명 모집` : '인원 협의'}</span>
         <span className="rounded-xl bg-brand-600 px-3.5 py-2 text-[13px] font-bold text-white">자세히 보기</span>
       </span>
