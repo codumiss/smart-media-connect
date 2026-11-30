@@ -2,6 +2,7 @@ import { Flag } from 'lucide-react'
 import { useState } from 'react'
 import { toKoreanError } from '../lib/errors'
 import { db } from '../lib/supabase'
+import { Overlay } from './ui'
 import { REPORT_REASON_LABEL, type ReportReason, type ReportTargetType } from '../lib/types'
 
 /**
@@ -56,8 +57,9 @@ export function ReportButton({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center md:p-4" onClick={close}>
-          <div className="w-full max-w-sm rounded-t-2xl bg-white p-5 md:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <Overlay>
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center md:p-4" onClick={(e) => { e.stopPropagation(); close() }}>
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-t-2xl bg-white p-5 md:rounded-2xl" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold">신고하기</h2>
 
             {result ? (
@@ -112,6 +114,7 @@ export function ReportButton({
             )}
           </div>
         </div>
+        </Overlay>
       )}
     </>
   )

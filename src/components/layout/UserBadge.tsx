@@ -16,12 +16,12 @@ export function UserBadge({ compact = false }: { compact?: boolean }) {
     return (
       <span
         className={[
-          'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold',
+          'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap',
           isAdmin ? 'bg-slate-900 text-white' : 'bg-brand-50 text-brand-700',
         ].join(' ')}
       >
         {isAdmin && <ShieldCheck className="size-3.5" />}
-        {displayName}님
+        <span className="max-w-24 truncate">{displayName}님</span>
       </span>
     )
   }

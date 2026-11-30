@@ -59,9 +59,9 @@ src/
    ├─ admin/                # 관리자 전용 (별도 레이아웃): 대시보드, 신고, 회원, 공지·일정
    ├─ welcome/              # 로그인 전 소개 화면 (휴대폰 시연, 스크롤 전환)
    ├─ home/                 # 대시보드: 메인 배너(관리자 지정), 다가오는 일정(학과·내 일정), 공지, 모집 중인 팀, 내 팀룸, 최근 글
-   ├─ chat/                 # 소통방 목록·만들기, 채팅방(실시간), 1:1 대화
+   ├─ chat/                 # 채팅: 친구와 1:1·그룹 대화, 채팅방(실시간)
    ├─ notice/               # 공지사항, 캘린더(학과 일정 + 내 일정)
-   ├─ community/            # 정보방 목록·글쓰기·상세, 댓글, 팀원 모집·신청·승인
+   ├─ community/            # 정보방: 게시판·소통방, 글쓰기·상세, 댓글, 팀원 모집·신청·승인
    ├─ team/                 # 팀룸 목록·만들기·방 키 참여, 상세(채팅·회의 일정·자료·팀원)
    ├─ mypage/
    ├─ contest/              # 공모전 목록·상세, 분야 필터, 관심 저장, 팀원 모집 연결
@@ -106,6 +106,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `..._contests_tasks.sql` | 공모전·관심 공모전, 모집 글↔공모전 연결, 팀룸 할 일(담당자 알림), 댓글 알림 |
 | `..._featured_my_schedules.sql` | 홈 메인 배너 지정(featured_at), 내 일정(본인만 조회) |
 | `..._chat_join_friends.sql` | 소통방 참여·비밀번호·인원수, 회원 아이디(handle), 친구, 가입 시 닉네임 중복 차단 |
+| `..._messenger_contest_calendar.sql` | 그룹 채팅, 안 읽은 메시지 수, 공모전 캘린더 추가 |
 
 권한 규칙 (RLS)
 
@@ -125,6 +126,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `is_nickname_available(p_nickname)` | 닉네임 중복 확인 |
 | `create_chat_room` / `join_chat_room` / `chat_member_counts` | 소통방 만들기(비밀번호 선택) / 참여 / 인원수 |
 | `send_friend_request(p_user_id)` / `accept_friend_request(p_id)` | 친구 신청 / 수락 |
+| `create_group_chat` / `invite_to_group` / `my_chats` / `mark_chat_read` | 그룹 채팅 만들기 / 초대 / 내 채팅 목록 / 읽음 처리 |
 | `handle_report` / `moderate_content` / `admin_report_detail` / `set_user_role` | 관리자 전용 |
 
 > **새 테이블을 만들 때**: 기본으로 아무 권한이 없습니다. `enable row level security` + 정책 + `grant` 를 같이 작성하고, `supabase/migrations/` 에 SQL 파일로 남겨 주세요.

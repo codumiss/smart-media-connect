@@ -254,7 +254,7 @@ export default function HomePage() {
               }
             />
           ) : (
-            <ul className="-mr-5 flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-2 md:overflow-visible md:pr-0">
+            <ul className="-mr-5 no-scrollbar flex snap-x gap-3 overflow-x-auto pr-5 pb-1 md:mr-0 md:grid md:grid-cols-2 md:overflow-visible md:pr-0">
               {data.recruits.map((r) => (
                 <li key={r.id} className="min-w-[78%] snap-start md:min-w-0">
                   <RecruitCard post={r} />

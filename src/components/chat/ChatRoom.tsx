@@ -102,6 +102,16 @@ export function ChatRoom({ roomId, className = '' }: { roomId: string; className
     }
   }, [roomId, loadNames, profile?.id])
 
+  // 보고 있는 방은 읽음 처리 (채팅 목록의 안 읽은 수)
+  useEffect(() => {
+    if (document.visibilityState !== 'visible') return
+    void db()
+      .rpc('mark_chat_read', { p_room_id: roomId })
+      .then(({ error: readError }) => {
+        if (readError) console.warn('[chat] 읽음 처리 실패', readError.message)
+      })
+  }, [roomId, messages.length])
+
   // 새 메시지가 오면 맨 아래로
   useEffect(() => {
     const el = listRef.current

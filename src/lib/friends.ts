@@ -33,3 +33,19 @@ export const sendFriendRequest = (userId: string) => db().rpc('send_friend_reque
 export const acceptFriendRequest = (id: string) => db().rpc('accept_friend_request', { p_id: id })
 /** 신청 취소 · 거절 · 친구 끊기 */
 export const removeFriendship = (id: string) => db().from('friendships').delete().eq('id', id)
+
+/** 수락된 친구 목록 (이름순) */
+export async function fetchFriends(myId: string) {
+  const { data, error } = await db()
+    .from('friendships')
+    .select(
+      'requester_id, requester:profiles!friendships_requester_id_fkey(id, name, nickname, grade, handle), addressee:profiles!friendships_addressee_id_fkey(id, name, nickname, grade, handle)',
+    )
+    .eq('status', 'accepted')
+  if (error) console.error('[friends] 친구 목록 조회 실패', error)
+  const rows =
+    (data as unknown as { requester_id: string; requester: PublicProfile | null; addressee: PublicProfile | null }[] | null) ?? []
+  return rows
+    .flatMap((r) => (r.requester_id === myId ? r.addressee : r.requester) ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+}

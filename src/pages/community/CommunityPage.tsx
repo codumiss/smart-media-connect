@@ -1,15 +1,47 @@
 import { EyeOff, Heart, MessageCircle, NotebookText, PenLine, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorText, PageHeader, Spinner, Tabs, buttonClass } from '../../components/ui'
 import { toKoreanError } from '../../lib/errors'
 import { dDayLabel, timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { OpenRooms } from './OpenRooms'
 import { CATEGORIES, CATEGORY_LABEL, postAuthorName, type PostCategory, type PostRow } from './shared'
 
 type ListRow = PostRow & { comments: { count: number }[]; post_likes: { count: number }[] }
 
+/** 정보방: 게시판과 소통방을 한 메뉴에 */
 export default function CommunityPage() {
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') === 'rooms' ? 'rooms' : 'posts'
+  const viewTabs = (
+    <div className="mt-6">
+      <Tabs
+        value={view}
+        onChange={(value) => setParams(value === 'rooms' ? { view: 'rooms' } : {})}
+        items={[
+          { value: 'posts', label: '게시판' },
+          { value: 'rooms', label: '소통방' },
+        ]}
+      />
+    </div>
+  )
+
+  if (view === 'rooms') {
+    return (
+      <section>
+        <PageHeader title="정보방" description="학년과 관계없이 익명·실명으로 이야기해요" icon={NotebookText} />
+        {viewTabs}
+        <div className="mt-4">
+          <OpenRooms />
+        </div>
+      </section>
+    )
+  }
+  return <PostBoard viewTabs={viewTabs} />
+}
+
+function PostBoard({ viewTabs }: { viewTabs: ReactNode }) {
   const [params, setParams] = useSearchParams()
   const category = (params.get('category') as PostCategory | null) ?? 'all'
   const [posts, setPosts] = useState<ListRow[]>([])
@@ -64,8 +96,11 @@ export default function CommunityPage() {
         }
       />
 
-      <div className="mt-6">
+      {viewTabs}
+      <div className="mt-3">
         <Tabs
+          size="sm"
+          title="카테고리 선택"
           value={category}
           onChange={(value) => setParams(value === 'all' ? {} : { category: value })}
           items={[{ value: 'all' as const, label: '전체' }, ...CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]}

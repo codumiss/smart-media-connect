@@ -75,7 +75,7 @@ export default function AdminLayout() {
             관리자
           </span>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-2">
+        <nav className="flex flex-wrap gap-1 px-2 pb-2">
           {ADMIN_NAV.map(({ path, label, badge }) => (
             <NavLink
               key={path}

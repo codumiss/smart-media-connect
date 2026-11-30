@@ -1,3 +1,5 @@
+import { db } from './supabase'
+
 export type ContestField = 'dev' | 'design' | 'video' | 'game' | 'ai' | 'hackathon' | 'startup' | 'education' | 'etc'
 
 export type Contest = {
@@ -30,3 +32,22 @@ export const CONTEST_FIELD_LABEL = Object.fromEntries(CONTEST_FIELDS.map((f) => 
   ContestField,
   string
 >
+
+/** 내 캘린더에 추가한 공모전 id */
+export async function fetchCalendarContestIds() {
+  const { data, error } = await db().from('my_schedules').select('contest_id').not('contest_id', 'is', null)
+  if (error) console.error('[contest] 캘린더 조회 실패', error)
+  return new Set(((data as { contest_id: string }[] | null) ?? []).map((r) => r.contest_id))
+}
+
+/** 접수 마감일을 내 일정에 추가하거나 빼기 */
+export function toggleContestCalendar(contest: Pick<Contest, 'id' | 'title' | 'ends_on'>, added: boolean) {
+  const table = db().from('my_schedules')
+  return added
+    ? table.delete().eq('contest_id', contest.id)
+    : table.insert({
+        title: `[공모전 마감] ${contest.title}`.slice(0, 100),
+        starts_on: contest.ends_on,
+        contest_id: contest.id,
+      })
+}

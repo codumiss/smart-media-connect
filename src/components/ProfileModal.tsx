@@ -108,10 +108,12 @@ export function ProfileModal({ userId, onClose, onChange }: { userId: string; on
                   </Button>
                 </>
               )}
-              <Button variant="secondary" onClick={() => void chat()}>
-                <MessageSquare className="size-4" />
-                1:1 대화
-              </Button>
+              {friendship?.status === 'accepted' && (
+                <Button variant="secondary" onClick={() => void chat()}>
+                  <MessageSquare className="size-4" />
+                  1:1 대화
+                </Button>
+              )}
             </div>
           )}
         </div>

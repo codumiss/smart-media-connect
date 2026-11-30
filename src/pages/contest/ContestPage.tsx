@@ -1,9 +1,16 @@
-import { CalendarDays, ExternalLink, Pencil, Plus, Star, Trash2, Trophy, UserPlus, Users } from 'lucide-react'
+import { CalendarCheck, CalendarDays, CalendarPlus, ExternalLink, Pencil, Plus, Star, Trash2, Trophy, UserPlus, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Card, EmptyState, ErrorText, Field, Modal, PageHeader, Spinner, Tabs, buttonClass, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
-import { CONTEST_FIELDS, CONTEST_FIELD_LABEL, type Contest, type ContestField } from '../../lib/contest'
+import {
+  CONTEST_FIELDS,
+  CONTEST_FIELD_LABEL,
+  fetchCalendarContestIds,
+  toggleContestCalendar,
+  type Contest,
+  type ContestField,
+} from '../../lib/contest'
 import { toKoreanError } from '../../lib/errors'
 import { dDayLabel, daysUntil, formatDate, toDateKey } from '../../lib/format'
 import { db } from '../../lib/supabase'
@@ -21,6 +28,8 @@ export default function ContestPage() {
   const [params, setParams] = useSearchParams()
   const [contests, setContests] = useState<ContestRow[]>([])
   const [saved, setSaved] = useState<Set<string>>(new Set())
+  const [inCalendar, setInCalendar] = useState<Set<string>>(new Set())
+  const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<View>('open')
   const [field, setField] = useState<ContestField | 'all'>('all')
@@ -32,10 +41,12 @@ export default function ContestPage() {
   const load = useCallback(async () => {
     if (!profile) return
     const client = db()
-    const [c, b] = await Promise.all([
+    const [c, b, calendar] = await Promise.all([
       client.from('contests').select('*, recruitments(count)').order('ends_on'),
       client.from('contest_bookmarks').select('contest_id').eq('user_id', profile.id),
+      fetchCalendarContestIds(),
     ])
+    setInCalendar(calendar)
     setContests((c.data as ContestRow[] | null) ?? [])
     setSaved(new Set(((b.data as { contest_id: string }[] | null) ?? []).map((r) => r.contest_id)))
     setLoading(false)
@@ -72,6 +83,13 @@ export default function ContestPage() {
     if (error) void load()
   }
 
+  async function toggleCalendar(contest: Contest) {
+    setError('')
+    const { error: calendarError } = await toggleContestCalendar(contest, inCalendar.has(contest.id))
+    if (calendarError) setError(toKoreanError(calendarError))
+    setInCalendar(await fetchCalendarContestIds())
+  }
+
   const openCount = contests.filter((c) => c.ends_on >= today).length
 
   return (
@@ -100,21 +118,14 @@ export default function ContestPage() {
             { value: 'closed', label: '마감' },
           ]}
         />
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {[{ value: 'all' as const, label: '전체 분야' }, ...CONTEST_FIELDS].map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setField(f.value)}
-              className={[
-                'shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition',
-                field === f.value ? 'bg-brand-600 text-white' : 'bg-white text-sub hover:bg-tile',
-              ].join(' ')}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          size="sm"
+          title="분야 선택"
+          value={field}
+          onChange={setField}
+          items={[{ value: 'all' as const, label: '전체 분야' }, ...CONTEST_FIELDS]}
+        />
+        <ErrorText>{error}</ErrorText>
       </div>
 
       <div className="mt-4">
@@ -163,10 +174,23 @@ export default function ContestPage() {
                       </span>
                       <button
                         type="button"
+                        onClick={() => void toggleCalendar(c)}
+                        aria-label={inCalendar.has(c.id) ? '캘린더에서 빼기' : '캘린더 추가'}
+                        aria-pressed={inCalendar.has(c.id)}
+                        className="relative z-10 ml-auto rounded-full p-1.5 text-slate-300 transition hover:bg-tile active:scale-90"
+                      >
+                        {inCalendar.has(c.id) ? (
+                          <CalendarCheck className="size-5 text-brand-600" />
+                        ) : (
+                          <CalendarPlus className="size-5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void toggleSave(c.id)}
                         aria-label={saved.has(c.id) ? '관심 해제' : '관심 저장'}
                         aria-pressed={saved.has(c.id)}
-                        className="relative z-10 ml-auto rounded-full p-1.5 text-slate-300 transition hover:bg-tile active:scale-90"
+                        className="relative z-10 rounded-full p-1.5 text-slate-300 transition hover:bg-tile active:scale-90"
                       >
                         <Star className={`size-5 ${saved.has(c.id) ? 'fill-star text-star' : ''}`} />
                       </button>
@@ -198,6 +222,9 @@ export default function ContestPage() {
           contest={selected}
           saved={saved.has(selected.id)}
           onToggleSave={() => void toggleSave(selected.id)}
+          inCalendar={inCalendar.has(selected.id)}
+          onToggleCalendar={() => void toggleCalendar(selected)}
+          calendarError={error}
           onClose={() => setParams({})}
           onEdit={() => {
             setEditing(selected)
@@ -235,6 +262,9 @@ function ContestDetail({
   contest: c,
   saved,
   onToggleSave,
+  inCalendar,
+  onToggleCalendar,
+  calendarError,
   onClose,
   onEdit,
   onDeleted,
@@ -242,6 +272,9 @@ function ContestDetail({
   contest: Contest
   saved: boolean
   onToggleSave: () => void
+  inCalendar: boolean
+  onToggleCalendar: () => void
+  calendarError: string
   onClose: () => void
   onEdit: () => void
   onDeleted: () => void
@@ -297,8 +330,15 @@ function ContestDetail({
         )}
         <Button size="sm" variant="secondary" onClick={onToggleSave}>
           <Star className={`size-3.5 ${saved ? 'fill-star text-star' : ''}`} />
-          {saved ? '관심 해제' : '관심 저장'}
+          {saved ? '관심 해제' : '관심'}
         </Button>
+        <Button size="sm" variant="secondary" onClick={onToggleCalendar}>
+          {inCalendar ? <CalendarCheck className="size-3.5 text-brand-600" /> : <CalendarPlus className="size-3.5" />}
+          {inCalendar ? '캘린더에서 빼기' : '캘린더 추가'}
+        </Button>
+      </div>
+      <div className="mt-2">
+        <ErrorText>{calendarError}</ErrorText>
       </div>
 
       <div className="mt-5 border-t border-black/5 pt-5">

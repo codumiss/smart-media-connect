@@ -73,6 +73,14 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 옆으로 넘기는 카드 목록에서 스크롤 막대 숨기기 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* 스크롤하면 나타나는 요소 (components/motion/Reveal.tsx) */
 .reveal {
   opacity: 0;

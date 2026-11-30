@@ -1,17 +1,18 @@
-import { ArrowLeft, Lock, LogOut, MessagesSquare, Users, VenetianMask } from 'lucide-react'
+import { ArrowLeft, Lock, LogOut, MessagesSquare, UserPlus, Users, VenetianMask } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChatRoom } from '../../components/chat/ChatRoom'
 import { ProfileModal } from '../../components/ProfileModal'
 import { Avatar, Card, EmptyState, ErrorText, Modal, Spinner } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { db } from '../../lib/supabase'
-import { JoinRoomForm } from './JoinRoomForm'
+import { JoinRoomForm } from '../community/JoinRoomForm'
+import { FriendPicker } from './FriendPicker'
 
 type Room = {
   id: string
-  kind: 'open' | 'team' | 'direct'
+  kind: 'open' | 'team' | 'direct' | 'group'
   name: string | null
   description: string | null
   is_anonymous: boolean
@@ -23,12 +24,14 @@ type Room = {
 export default function ChatRoomPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { profile } = useAuth()
   const [room, setRoom] = useState<Room | null>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [memberCount, setMemberCount] = useState<number | null>(null)
   const [showMembers, setShowMembers] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [profileId, setProfileId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -69,11 +72,21 @@ export default function ChatRoomPage() {
     }
   }, [load, show])
 
+  const listPath = room?.kind === 'open' ? '/community?view=rooms' : '/chat'
+
+  async function invite(userIds: string[]) {
+    const { error: inviteError } = await db().rpc('invite_to_group', { p_room_id: id, p_user_ids: userIds })
+    if (inviteError) return toKoreanError(inviteError)
+    setInviting(false)
+    show(await load())
+    return ''
+  }
+
   async function leave() {
     if (!window.confirm('이 방에서 나갈까요?')) return
     const { error: leaveError } = await db().from('chat_members').delete().eq('room_id', id).eq('user_id', profile?.id ?? '')
     if (leaveError) setError(toKoreanError(leaveError))
-    else navigate('/chat', { replace: true })
+    else navigate(listPath, { replace: true })
   }
 
   if (!ready) return <Spinner />
@@ -83,7 +96,7 @@ export default function ChatRoomPage() {
         title={error || '방을 찾을 수 없어요.'}
         action={
           <Link to="/chat" className="text-sm font-semibold text-brand-600">
-            소통으로
+            채팅으로
           </Link>
         }
       />
@@ -91,14 +104,17 @@ export default function ChatRoomPage() {
   }
   if (room.kind === 'team' && room.team_room_id) return <Navigate to={`/team/${room.team_room_id}`} replace />
 
+  // 소통방은 정보방 아래 주소로 (메뉴 표시가 맞도록)
+  if (room.kind === 'open' && pathname.startsWith('/chat/')) return <Navigate to={`/community/rooms/${room.id}`} replace />
+
   const joined = room.chat_members.some((m) => m.user_id === profile?.id)
   // 공개 소통방은 '참여하기'를 눌러야 들어갈 수 있음
   if (room.kind === 'open' && !joined) {
     return (
       <section className="mx-auto max-w-md">
-        <Link to="/chat" className="inline-flex items-center gap-1 text-sm text-sub hover:text-ink">
+        <Link to={listPath} className="inline-flex items-center gap-1 text-sm text-sub hover:text-ink">
           <ArrowLeft className="size-4" />
-          소통
+          소통방
         </Link>
         <Card className="mt-3 p-6 text-center">
           <span
@@ -134,7 +150,12 @@ export default function ChatRoomPage() {
   const title =
     room.kind === 'direct'
       ? (room.chat_members.find((m) => m.user_id !== profile?.id)?.profiles?.name ?? '1:1 대화')
-      : (room.name ?? '')
+      : (room.name ??
+        (room.chat_members
+          .filter((m) => m.user_id !== profile?.id)
+          .map((m) => m.profiles?.name)
+          .filter(Boolean)
+          .join(', ') || '그룹 채팅'))
 
   return (
     <section>
@@ -145,8 +166,8 @@ export default function ChatRoomPage() {
         ].join(' ')}
       >
         <Link
-          to="/chat"
-          aria-label="소통 목록"
+          to={listPath}
+          aria-label="목록으로"
           className={`rounded-xl p-1.5 ${room.is_anonymous ? 'text-white/70 hover:bg-white/10' : 'text-slate-500 hover:bg-tile'}`}
         >
           <ArrowLeft className="size-5" />
@@ -158,7 +179,7 @@ export default function ChatRoomPage() {
         )}
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 truncate text-lg font-extrabold tracking-tight md:text-xl">
-            {title}
+            <span className="truncate">{title}</span>
             {room.is_anonymous && (
               <span className="shrink-0 rounded-full bg-star px-2 py-0.5 text-[11px] font-bold text-ink">익명</span>
             )}
@@ -166,6 +187,8 @@ export default function ChatRoomPage() {
           <p className={`truncate text-xs ${room.is_anonymous ? 'text-white/70' : 'text-sub'}`}>
             {room.kind === 'direct'
               ? '1:1 대화'
+              : room.kind === 'group'
+                ? '그룹 채팅'
               : room.is_anonymous
                 ? '이름 대신 익명 번호로 표시돼요 · 신고된 글은 관리자가 확인해요'
                 : `실명방${room.description ? ` · ${room.description}` : ''}`}
@@ -176,6 +199,16 @@ export default function ChatRoomPage() {
             <Users className="size-3.5" />
             {memberCount ?? 0}명
           </span>
+        )}
+        {room.kind === 'group' && (
+          <button
+            type="button"
+            onClick={() => setInviting(true)}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-sub hover:bg-tile"
+          >
+            <UserPlus className="size-3.5" />
+            초대
+          </button>
         )}
         {!room.is_anonymous && (
           <button
@@ -190,7 +223,7 @@ export default function ChatRoomPage() {
         <button
           type="button"
           onClick={() => void leave()}
-          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs ${room.is_anonymous ? 'text-white/70 hover:bg-white/10' : 'text-sub hover:bg-tile'}`}
+          className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs ${room.is_anonymous ? 'text-white/70 hover:bg-white/10' : 'text-sub hover:bg-tile'}`}
         >
           <LogOut className="size-3.5" />
           나가기
@@ -200,6 +233,14 @@ export default function ChatRoomPage() {
         <ErrorText>{error}</ErrorText>
       </div>
       <ChatRoom roomId={room.id} className="mt-3 h-[calc(100dvh-17rem)] md:h-[calc(100dvh-11rem)]" />
+      {inviting && (
+        <FriendPicker
+          mode="invite"
+          excludeIds={room.chat_members.map((m) => m.user_id)}
+          onClose={() => setInviting(false)}
+          onSubmit={invite}
+        />
+      )}
       {showMembers && (
         <Modal title={`참여자 ${room.chat_members.length}명`} onClose={() => setShowMembers(false)}>
           <ul className="space-y-1">

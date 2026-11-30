@@ -10,11 +10,13 @@ import { db } from '../../lib/supabase'
 import { CATEGORY_LABEL, type PostCategory } from '../community/shared'
 import { Friends } from './Friends'
 import { Notifications } from './Notifications'
+import { SavedContests } from './SavedContests'
 
 const TABS = [
   { value: 'profile', label: '내 정보' },
   { value: 'friends', label: '친구' },
   { value: 'notifications', label: '알림' },
+  { value: 'contests', label: '관심 공모전' },
   { value: 'posts', label: '내 글' },
   { value: 'comments', label: '내 댓글' },
   { value: 'applications', label: '참여 신청' },
@@ -64,7 +66,8 @@ export default function MyPage() {
         <Tabs
           value={tab}
           onChange={setTab}
-          items={[...TABS]}
+          items={TABS}
+          title="마이페이지 메뉴"
         />
       </div>
 
@@ -72,6 +75,7 @@ export default function MyPage() {
         {tab === 'profile' && <ProfileForm />}
         {tab === 'friends' && <Friends />}
         {tab === 'notifications' && <Notifications />}
+        {tab === 'contests' && <SavedContests />}
         {tab === 'posts' && <MyPosts />}
         {tab === 'comments' && <MyComments />}
         {tab === 'applications' && <MyApplications />}
