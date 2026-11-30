@@ -58,13 +58,13 @@ src/
    ├─ auth/                 # 로그인, 회원가입
    ├─ admin/                # 관리자 전용 (별도 레이아웃): 대시보드, 신고, 회원, 공지·일정
    ├─ welcome/              # 로그인 전 소개 화면 (휴대폰 시연, 스크롤 전환)
-   ├─ home/                 # 대시보드: 다가오는 일정, 공지, 모집 중인 팀, 내 팀룸, 최근 글
+   ├─ home/                 # 대시보드: 메인 배너(관리자 지정), 다가오는 일정(학과·내 일정), 공지, 모집 중인 팀, 내 팀룸, 최근 글
    ├─ chat/                 # 소통방 목록·만들기, 채팅방(실시간), 1:1 대화
-   ├─ notice/               # 공지사항, 학사 일정 캘린더
+   ├─ notice/               # 공지사항, 캘린더(학과 일정 + 내 일정)
    ├─ community/            # 정보방 목록·글쓰기·상세, 댓글, 팀원 모집·신청·승인
    ├─ team/                 # 팀룸 목록·만들기·방 키 참여, 상세(채팅·회의 일정·자료·팀원)
    ├─ mypage/
-   ├─ contest/              # 확장 계획 — '준비 중' 화면
+   ├─ contest/              # 공모전 목록·상세, 분야 필터, 관심 저장, 팀원 모집 연결
    ├─ MorePage.tsx          # 모바일 '더보기'
    └─ NotFoundPage.tsx
 ```
@@ -73,7 +73,7 @@ src/
 
 - 로그인하지 않으면 모든 화면이 로그인 화면으로 이동합니다.
 - 회원가입하면 모두 **일반 회원**입니다. 화면에 이름이 표시됩니다.
-- **관리자** 계정으로 로그인하면 '관리자'로 표시되고 `/admin` 관리자 화면으로 이동합니다. 관리자 화면은 일반 회원이 들어올 수 없습니다.
+- **관리자** 계정으로 로그인하면 이름과 방패 아이콘이 표시되고 `/admin` 관리자 화면으로 이동합니다. 관리자 화면은 일반 회원이 들어올 수 없습니다.
 - 관리자 지정 방법
   - 처음 한 번: 관리자로 쓸 계정을 회원가입한 뒤 Supabase SQL Editor 에서 실행
     ```sql
@@ -85,7 +85,7 @@ src/
 화면에서 쓰는 법
 
 ```tsx
-const { profile, isAdmin, displayName } = useAuth()   // displayName: 관리자면 '관리자', 아니면 이름
+const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (관리자 여부는 isAdmin)
 ```
 
 ## Supabase
@@ -104,6 +104,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 관리자�
 | `..._seed.sql` | 기본 소통방 3개, 공모전 일정 |
 | `..._team_rooms_owner_select.sql` | 팀룸 생성 직후 방장이 결과를 받을 수 있게 조회 정책 수정 |
 | `..._contests_tasks.sql` | 공모전·관심 공모전, 모집 글↔공모전 연결, 팀룸 할 일(담당자 알림), 댓글 알림 |
+| `..._featured_my_schedules.sql` | 홈 메인 배너 지정(featured_at), 내 일정(본인만 조회) |
 
 권한 규칙 (RLS)
 
@@ -132,7 +133,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 관리자�
 ```
 main        ← 제출/배포용. 직접 push 하지 않고 PR 로만 합침
  ├─ arin    ← 조아린 작업 브랜치
- └─ jiseob  ← 신지섭 작업 브랜치
+ └─ jiseop  ← 신지섭 작업 브랜치
 ```
 
 작업 순서

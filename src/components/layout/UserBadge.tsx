@@ -3,14 +3,14 @@ import { useAuth } from '../../lib/auth'
 
 /**
  * 로그인한 사용자 표시
- * - 관리자: '관리자' + 방패 아이콘
+ * - 관리자: 이름 + '관리자' + 방패 아이콘
  * - 일반 회원: 이름 + 학년
  */
 export function UserBadge({ compact = false }: { compact?: boolean }) {
   const { profile, isAdmin, displayName, signOut } = useAuth()
   if (!profile) return null
 
-  const sub = isAdmin ? profile.name : profile.grade ? `${profile.grade}학년` : '졸업생'
+  const sub = isAdmin ? '관리자' : profile.grade ? `${profile.grade}학년` : '졸업생'
 
   if (compact) {
     return (
@@ -21,7 +21,7 @@ export function UserBadge({ compact = false }: { compact?: boolean }) {
         ].join(' ')}
       >
         {isAdmin && <ShieldCheck className="size-3.5" />}
-        {isAdmin ? displayName : `${displayName}님`}
+        {displayName}님
       </span>
     )
   }
@@ -37,7 +37,7 @@ export function UserBadge({ compact = false }: { compact?: boolean }) {
         {isAdmin ? <ShieldCheck className="size-4" /> : profile.name.slice(0, 1)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold">{isAdmin ? displayName : `${displayName}님`}</p>
+        <p className="truncate text-sm font-semibold">{displayName}님</p>
         <p className="truncate text-xs text-slate-500">{sub}</p>
       </div>
       <button

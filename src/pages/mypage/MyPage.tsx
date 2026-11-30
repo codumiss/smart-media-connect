@@ -27,7 +27,7 @@ export default function MyPage() {
           {isAdmin ? <ShieldCheck className="size-6" /> : profile.name.slice(0, 1)}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-bold md:text-2xl">{isAdmin ? displayName : `${displayName}님`}</h1>
+          <h1 className="text-xl font-bold md:text-2xl">{displayName}님</h1>
           <p className="text-sm text-slate-500">
             @{profile.nickname} · {profile.grade ? `${profile.grade}학년` : '졸업생'}
             {isAdmin && ' · 관리자 계정'}

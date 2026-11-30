@@ -1,9 +1,20 @@
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Megaphone, Pin } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Megaphone, Pencil, Pin, Plus, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Card, EmptyState, PageHeader, Spinner, Tabs } from '../../components/ui'
+import { Button, Card, EmptyState, ErrorText, Field, Modal, PageHeader, Spinner, Tabs, inputClass } from '../../components/ui'
+import { toKoreanError } from '../../lib/errors'
 import { dDayLabel, formatDate, toDateKey } from '../../lib/format'
-import { SCHEDULE_CATEGORY, isOnDate, type Announcement, type Schedule } from '../../lib/schedule'
+import {
+  MY_SCHEDULE_STYLE,
+  SCHEDULE_CATEGORY,
+  isOnDate,
+  itemStyle,
+  mergeSchedules,
+  type Announcement,
+  type CalendarItem,
+  type MySchedule,
+  type Schedule,
+} from '../../lib/schedule'
 import { db } from '../../lib/supabase'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -14,7 +25,13 @@ export default function NoticePage() {
   const openId = params.get('id')
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [schedules, setSchedules] = useState<Schedule[]>([])
+  const [mySchedules, setMySchedules] = useState<MySchedule[]>([])
   const [loading, setLoading] = useState(true)
+
+  const loadMine = useCallback(async () => {
+    const { data } = await db().from('my_schedules').select('id, title, description, starts_on, ends_on').order('starts_on')
+    setMySchedules((data as MySchedule[] | null) ?? [])
+  }, [])
 
   useEffect(() => {
     const client = db()
@@ -28,18 +45,19 @@ export default function NoticePage() {
         .from('schedules')
         .select('id, title, description, category, starts_on, ends_on, announcement_id')
         .order('starts_on'),
+      loadMine(),
     ]).then(([a, s]) => {
       setAnnouncements((a.data as Announcement[] | null) ?? [])
       setSchedules((s.data as Schedule[] | null) ?? [])
       setLoading(false)
     })
-  }, [])
+  }, [loadMine])
 
   const showAnnouncement = (id: string) => setParams({ id })
 
   return (
     <section>
-      <PageHeader title="학과 일정" description="학과 공지사항과 학사 일정" icon={CalendarDays} />
+      <PageHeader title="학과 일정" description="학과 공지사항과 학사 일정, 내 일정" icon={CalendarDays} />
       <div className="mt-6">
         <Tabs
           value={tab}
@@ -61,7 +79,12 @@ export default function NoticePage() {
             schedules={schedules}
           />
         ) : (
-          <Calendar schedules={schedules} onOpenAnnouncement={showAnnouncement} />
+          <Calendar
+            schedules={schedules}
+            mySchedules={mySchedules}
+            onChangeMine={loadMine}
+            onOpenAnnouncement={showAnnouncement}
+          />
         )}
       </div>
     </section>
@@ -141,13 +164,42 @@ function AnnouncementList({
   )
 }
 
-function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; onOpenAnnouncement: (id: string) => void }) {
+type CalendarFilter = 'all' | 'dept' | 'mine'
+
+function Calendar({
+  schedules,
+  mySchedules,
+  onChangeMine,
+  onOpenAnnouncement,
+}: {
+  schedules: Schedule[]
+  mySchedules: MySchedule[]
+  onChangeMine: () => Promise<void>
+  onOpenAnnouncement: (id: string) => void
+}) {
   const todayKey = toDateKey(new Date())
   const [month, setMonth] = useState(() => {
     const d = new Date()
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
   const [selected, setSelected] = useState(todayKey)
+  const [filter, setFilter] = useState<CalendarFilter>('all')
+  // 'new' 는 추가, MySchedule 은 수정, null 은 닫힘
+  const [editing, setEditing] = useState<MySchedule | 'new' | null>(null)
+  const visible = useMemo(
+    () => mergeSchedules(filter === 'mine' ? [] : schedules, filter === 'dept' ? [] : mySchedules),
+    [filter, schedules, mySchedules],
+  )
+
+  async function removeMine(id: string) {
+    if (!window.confirm('내 일정을 삭제할까요?')) return
+    const { error } = await db().from('my_schedules').delete().eq('id', id)
+    if (error) {
+      window.alert(toKoreanError(error))
+      return
+    }
+    await onChangeMine()
+  }
 
   const days = useMemo(() => {
     const first = new Date(month.getFullYear(), month.getMonth(), 1)
@@ -161,10 +213,26 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
   }, [month])
 
   const move = (diff: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + diff, 1))
-  const selectedItems = schedules.filter((s) => isOnDate(s, selected))
-  const upcoming = schedules.filter((s) => (s.ends_on ?? s.starts_on) >= todayKey).slice(0, 5)
+  const selectedItems = visible.filter((s) => isOnDate(s, selected))
+  const upcoming = visible.filter((s) => (s.ends_on ?? s.starts_on) >= todayKey).slice(0, 5)
 
   return (
+    <>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <Tabs
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { value: 'all', label: '전체' },
+          { value: 'dept', label: '학과 일정' },
+          { value: 'mine', label: '내 일정' },
+        ]}
+      />
+      <Button onClick={() => setEditing('new')}>
+        <Plus className="size-4" />
+        내 일정 추가
+      </Button>
+    </div>
     <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
       <Card className="p-4 md:p-5">
         <div className="flex items-center justify-between">
@@ -190,7 +258,7 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
           {days.map((d) => {
             const key = toDateKey(d)
             const inMonth = d.getMonth() === month.getMonth()
-            const items = schedules.filter((s) => isOnDate(s, key))
+            const items = visible.filter((s) => isOnDate(s, key))
             const isToday = key === todayKey
             const isSelected = key === selected
             return (
@@ -216,7 +284,7 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
                   {items.slice(0, 3).map((s) => (
                     <span
                       key={s.id}
-                      className={`size-1.5 rounded-full ${isSelected ? 'bg-white' : SCHEDULE_CATEGORY[s.category].dot}`}
+                      className={`size-1.5 rounded-full ${isSelected ? 'bg-white' : itemStyle(s).dot}`}
                     />
                   ))}
                 </span>
@@ -225,7 +293,7 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
           })}
         </div>
         <div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-500">
-          {Object.values(SCHEDULE_CATEGORY).map((c) => (
+          {[...Object.values(SCHEDULE_CATEGORY), MY_SCHEDULE_STYLE].map((c) => (
             <span key={c.label} className="inline-flex items-center gap-1">
               <span className={`size-2 rounded-full ${c.dot}`} />
               {c.label}
@@ -242,7 +310,7 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
           ) : (
             <ul key={selected} className="mt-3 space-y-2">
               {selectedItems.map((s) => (
-                <ScheduleItem key={s.id} schedule={s} onOpenAnnouncement={onOpenAnnouncement} />
+                <ScheduleItem key={s.id} schedule={s} onOpenAnnouncement={onOpenAnnouncement} onEdit={setEditing} onRemove={removeMine} />
               ))}
             </ul>
           )}
@@ -254,37 +322,153 @@ function Calendar({ schedules, onOpenAnnouncement }: { schedules: Schedule[]; on
           ) : (
             <ul className="mt-3 space-y-2">
               {upcoming.map((s) => (
-                <ScheduleItem key={s.id} schedule={s} onOpenAnnouncement={onOpenAnnouncement} showDate />
+                <ScheduleItem key={s.id} schedule={s} onOpenAnnouncement={onOpenAnnouncement} onEdit={setEditing} onRemove={removeMine} showDate />
               ))}
             </ul>
           )}
         </Card>
       </div>
     </div>
+    {editing && (
+      <MyScheduleModal
+        target={editing === 'new' ? null : editing}
+        defaultDate={selected}
+        onClose={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null)
+          // '학과 일정'만 보는 중이면 방금 저장한 일정이 안 보이므로 전체로 전환
+          if (filter === 'dept') setFilter('all')
+          await onChangeMine()
+        }}
+      />
+    )}
+    </>
+  )
+}
+
+/** 내 일정 추가·수정 창 */
+function MyScheduleModal({
+  target,
+  defaultDate,
+  onClose,
+  onSaved,
+}: {
+  target: MySchedule | null
+  defaultDate: string
+  onClose: () => void
+  onSaved: () => Promise<void>
+}) {
+  const [form, setForm] = useState({
+    title: target?.title ?? '',
+    description: target?.description ?? '',
+    startsOn: target?.starts_on ?? defaultDate,
+    endsOn: target?.ends_on ?? '',
+  })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!form.title.trim() || !form.startsOn) return
+    if (form.endsOn && form.endsOn < form.startsOn) {
+      setError('종료일은 시작일보다 빠를 수 없어요.')
+      return
+    }
+    setBusy(true)
+    const values = {
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      starts_on: form.startsOn,
+      ends_on: form.endsOn || null,
+    }
+    const { error: saveError } = target
+      ? await db().from('my_schedules').update(values).eq('id', target.id)
+      : await db().from('my_schedules').insert(values)
+    setBusy(false)
+    if (saveError) {
+      setError(toKoreanError(saveError))
+      return
+    }
+    await onSaved()
+  }
+
+  return (
+    <Modal title={target ? '내 일정 수정' : '내 일정 추가'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="일정 이름" hint="내 일정은 나만 볼 수 있어요">
+          <input className={inputClass} maxLength={100} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="시작일">
+            <input type="date" className={inputClass} value={form.startsOn} onChange={(e) => setForm({ ...form, startsOn: e.target.value })} />
+          </Field>
+          <Field label="종료일 (선택)">
+            <input
+              type="date"
+              className={inputClass}
+              min={form.startsOn || undefined}
+              value={form.endsOn}
+              onChange={(e) => setForm({ ...form, endsOn: e.target.value })}
+            />
+          </Field>
+        </div>
+        <Field label="메모 (선택)">
+          <input
+            className={inputClass}
+            maxLength={500}
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
+        </Field>
+        <ErrorText>{error}</ErrorText>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            취소
+          </Button>
+          <Button type="submit" disabled={busy || !form.title.trim() || !form.startsOn}>
+            {target ? '수정' : '추가'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
 function ScheduleItem({
   schedule: s,
   onOpenAnnouncement,
+  onEdit,
+  onRemove,
   showDate = false,
 }: {
-  schedule: Schedule
+  schedule: CalendarItem
   onOpenAnnouncement: (id: string) => void
+  onEdit: (schedule: MySchedule) => void
+  onRemove: (id: string) => Promise<void>
   showDate?: boolean
 }) {
-  const cat = SCHEDULE_CATEGORY[s.category]
+  const cat = itemStyle(s)
   return (
     <li className="flex animate-rise gap-3 rounded-xl bg-tile p-3">
       <span className={`mt-1.5 size-2 shrink-0 rounded-full ${cat.dot}`} />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{s.title}</p>
-        <p className="text-xs text-slate-500">
-          {cat.label}
+        <p className="mt-0.5 text-xs text-slate-500">
+          <span className={`mr-1 rounded px-1.5 py-0.5 font-semibold ${cat.chip}`}>{s.mine ? cat.label : `학과 · ${cat.label}`}</span>
           {showDate && ` · ${formatDate(s.starts_on)}${s.ends_on && s.ends_on !== s.starts_on ? ` ~ ${formatDate(s.ends_on)}` : ''}`}
         </p>
         {s.description && <p className="mt-1 text-xs text-slate-600">{s.description}</p>}
-        {s.announcement_id && (
+        {s.mine && (
+          <span className="mt-1 flex gap-1">
+            <button type="button" aria-label="내 일정 수정" onClick={() => onEdit(s)} className="p-1 text-slate-400 hover:text-slate-700">
+              <Pencil className="size-3.5" />
+            </button>
+            <button type="button" aria-label="내 일정 삭제" onClick={() => void onRemove(s.id)} className="p-1 text-slate-400 hover:text-red-500">
+              <Trash2 className="size-3.5" />
+            </button>
+          </span>
+        )}
+        {!s.mine && s.announcement_id && (
           <button
             type="button"
             onClick={() => onOpenAnnouncement(s.announcement_id!)}
