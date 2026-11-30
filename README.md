@@ -107,6 +107,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 이름 (�
 | `..._featured_my_schedules.sql` | 홈 메인 배너 지정(featured_at), 내 일정(본인만 조회) |
 | `..._chat_join_friends.sql` | 소통방 참여·비밀번호·인원수, 회원 아이디(handle), 친구, 가입 시 닉네임 중복 차단 |
 | `..._messenger_contest_calendar.sql` | 그룹 채팅, 안 읽은 메시지 수, 공모전 캘린더 추가 |
+| `..._comment_replies_reactions.sql` | 대댓글(답글 알림), 댓글 좋아요/싫어요 |
 
 권한 규칙 (RLS)
 
