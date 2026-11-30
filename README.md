@@ -103,6 +103,7 @@ const { profile, isAdmin, displayName } = useAuth()   // displayName: 관리자�
 | `..._grants_realtime.sql` | 컬럼 단위 권한, 함수 실행 권한, Realtime(메시지·알림·신고) |
 | `..._seed.sql` | 기본 소통방 3개, 공모전 일정 |
 | `..._team_rooms_owner_select.sql` | 팀룸 생성 직후 방장이 결과를 받을 수 있게 조회 정책 수정 |
+| `..._contests_tasks.sql` | 공모전·관심 공모전, 모집 글↔공모전 연결, 팀룸 할 일(담당자 알림), 댓글 알림 |
 
 권한 규칙 (RLS)
 

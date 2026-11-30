@@ -20,6 +20,7 @@ export type Recruitment = {
   method: string | null
   status: 'open' | 'closed'
   team_room_id: string | null
+  contest_id: string | null
 }
 
 export type PostRow = {

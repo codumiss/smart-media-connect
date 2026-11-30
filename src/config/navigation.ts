@@ -74,7 +74,6 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Trophy,
     description: '공모전·대외활동·캠프 정보를 한곳에서',
     plannedFeatures: ['목록 및 상세 정보', '분야별 필터', '마감일 및 D-day', '관심 공모전 즐겨찾기', '공모전 상세에서 팀원 모집 연결'],
-    comingSoon: true,
   },
   {
     path: '/mypage',

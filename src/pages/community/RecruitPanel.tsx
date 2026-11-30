@@ -1,4 +1,4 @@
-import { Check, Users } from 'lucide-react'
+import { Check, Trophy, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar, Button, Card, ErrorText, buttonClass } from '../../components/ui'
@@ -51,6 +51,18 @@ export function RecruitPanel({
     void load()
   }, [load])
 
+  // 공모전과 연결된 모집 글이면 공모전 이름 표시
+  const [contestTitle, setContestTitle] = useState<string | null>(null)
+  useEffect(() => {
+    if (!recruitment.contest_id) return
+    void db()
+      .from('contests')
+      .select('title')
+      .eq('id', recruitment.contest_id)
+      .maybeSingle()
+      .then(({ data }) => setContestTitle((data as { title: string } | null)?.title ?? null))
+  }, [recruitment.contest_id])
+
   const myApplication = applications.find((a) => a.applicant_id === profile?.id)
   const acceptedCount = applications.filter((a) => a.status === 'accepted').length
   const isOpen = recruitment.status === 'open'
@@ -101,6 +113,16 @@ export function RecruitPanel({
             </div>
           ))}
       </dl>
+
+      {recruitment.contest_id && contestTitle && (
+        <Link
+          to={`/contest?id=${recruitment.contest_id}`}
+          className="mt-3 flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 hover:bg-brand-100"
+        >
+          <Trophy className="size-4 shrink-0" />
+          <span className="truncate">공모전: {contestTitle}</span>
+        </Link>
+      )}
 
       {recruitment.team_room_id && (isOwner || myApplication?.status === 'accepted') && (
         <Link to={`/team/${recruitment.team_room_id}`} className={`${buttonClass('secondary', 'sm')} mt-4`}>

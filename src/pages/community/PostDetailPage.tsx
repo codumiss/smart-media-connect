@@ -1,8 +1,8 @@
-import { ArrowLeft, EyeOff, Heart, MessageSquare, Trash2 } from 'lucide-react'
+import { ArrowLeft, EyeOff, Heart, MessageSquare, Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ReportButton } from '../../components/ReportButton'
-import { Avatar, Button, Card, EmptyState, ErrorText, Spinner } from '../../components/ui'
+import { Avatar, Button, Card, EmptyState, ErrorText, Spinner, inputClass } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { timeAgo } from '../../lib/format'
@@ -21,6 +21,7 @@ export default function PostDetailPage() {
   const [likeCount, setLikeCount] = useState(0)
   const [liked, setLiked] = useState(false)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState<{ title: string; body: string } | null>(null)
 
   const load = useCallback(async () => {
     const client = db()
@@ -76,6 +77,20 @@ export default function PostDetailPage() {
     navigate('/community', { replace: true })
   }
 
+  async function saveEdit() {
+    if (!editing || !editing.title.trim() || !editing.body.trim()) return
+    const { error: updateError } = await db()
+      .from('posts')
+      .update({ title: editing.title.trim(), body: editing.body.trim() })
+      .eq('id', id)
+    if (updateError) {
+      setError(toKoreanError(updateError))
+      return
+    }
+    setEditing(null)
+    await load()
+  }
+
   async function toggleHidden() {
     if (!post) return
     const { error: rpcError } = await db().rpc('moderate_content', { p_type: 'post', p_id: id, p_hidden: !post.is_hidden })
@@ -124,14 +139,27 @@ export default function PostDetailPage() {
             신고 또는 관리자 조치로 가려진 글이에요. 작성자와 관리자만 볼 수 있어요.
           </p>
         )}
-        <h1 className="text-xl leading-snug font-bold md:text-2xl">{post.title}</h1>
+        {editing ? (
+          <input
+            className={`${inputClass} text-lg font-bold`}
+            maxLength={100}
+            value={editing.title}
+            onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+            aria-label="제목"
+          />
+        ) : (
+          <h1 className="text-xl leading-snug font-bold md:text-2xl">{post.title}</h1>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           <Avatar name={authorName} size="sm" muted={post.is_anonymous} />
           <span className="font-medium">
             {authorName}
             {isMine && <span className="ml-1 text-brand-600">(나)</span>}
           </span>
-          <span className="text-slate-400">{timeAgo(post.created_at)}</span>
+          <span className="text-slate-400">
+            {timeAgo(post.created_at)}
+            {new Date(post.updated_at).getTime() - new Date(post.created_at).getTime() > 60_000 && ' (수정됨)'}
+          </span>
           {canChat && (
             <button
               type="button"
@@ -144,7 +172,27 @@ export default function PostDetailPage() {
           )}
         </div>
 
-        <p className="mt-5 leading-relaxed whitespace-pre-wrap text-slate-800">{post.body}</p>
+        {editing ? (
+          <div className="mt-5 space-y-2">
+            <textarea
+              className={`${inputClass} min-h-40 leading-relaxed`}
+              maxLength={5000}
+              value={editing.body}
+              onChange={(e) => setEditing({ ...editing, body: e.target.value })}
+              aria-label="내용"
+            />
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setEditing(null)}>
+                취소
+              </Button>
+              <Button size="sm" onClick={() => void saveEdit()} disabled={!editing.title.trim() || !editing.body.trim()}>
+                저장
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-5 leading-relaxed whitespace-pre-wrap text-slate-800">{post.body}</p>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
           <button
@@ -164,6 +212,12 @@ export default function PostDetailPage() {
               <button type="button" onClick={() => void toggleHidden()} className="text-xs text-slate-400 hover:text-slate-700">
                 {post.is_hidden ? '숨김 해제' : '숨김'}
               </button>
+            )}
+            {isMine && !editing && (
+              <Button size="sm" variant="ghost" onClick={() => setEditing({ title: post.title, body: post.body })}>
+                <Pencil className="size-3.5" />
+                수정
+              </Button>
             )}
             {(isMine || isAdmin) && (
               <Button size="sm" variant="ghost" onClick={() => void remove()}>

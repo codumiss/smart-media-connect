@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { ArrowLeft, Trophy } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Card, ErrorText, Field, inputClass } from '../../components/ui'
 import { toKoreanError } from '../../lib/errors'
@@ -26,6 +26,26 @@ export default function PostWritePage() {
   })
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // 공모전 화면의 '팀원 모집하기'로 들어오면 그 공모전과 연결
+  const [contest, setContest] = useState<{ id: string; title: string; ends_on: string } | null>(null)
+  const contestId = params.get('contest')
+
+  useEffect(() => {
+    if (!contestId) return
+    void db()
+      .from('contests')
+      .select('id, title, ends_on')
+      .eq('id', contestId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const found = data as { id: string; title: string; ends_on: string } | null
+        if (!found) return
+        setContest(found)
+        setCategory('recruit')
+        setTitle((t) => t || `${found.title} 같이 나갈 팀원 구해요`)
+        setRecruit((r) => ({ ...r, projectName: r.projectName || found.title, deadline: r.deadline || found.ends_on }))
+      })
+  }, [contestId])
 
   const isRecruit = category === 'recruit'
 
@@ -81,6 +101,7 @@ export default function PostWritePage() {
         deadline: recruit.deadline || null,
         method: recruit.method.trim() || null,
         team_room_id: teamRoomId,
+        contest_id: contest?.id ?? null,
       })
       if (recruitError) {
         await client.from('posts').delete().eq('id', post.id)
@@ -146,6 +167,15 @@ export default function PostWritePage() {
         {isRecruit && (
           <Card className="animate-rise space-y-4 p-5">
             <h2 className="font-semibold">모집 정보</h2>
+            {contest && (
+              <p className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-700">
+                <Trophy className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 truncate">연결된 공모전: {contest.title}</span>
+                <button type="button" onClick={() => setContest(null)} className="shrink-0 text-xs underline">
+                  연결 해제
+                </button>
+              </p>
+            )}
             <Field label="프로젝트·공모전 이름">
               <input
                 className={inputClass}
