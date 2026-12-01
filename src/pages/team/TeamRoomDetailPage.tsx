@@ -1,5 +1,5 @@
 import { ArrowLeft, CalendarDays, Check, Copy, ExternalLink, Link2, MessageSquare, Plus, Trash2, Users } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ChatRoom } from '../../components/chat/ChatRoom'
 import { Avatar, Button, Card, EmptyState, ErrorText, Field, Spinner, Tabs, inputClass } from '../../components/ui'
@@ -8,6 +8,9 @@ import { toKoreanError } from '../../lib/errors'
 import { formatDateTime } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { teamColor } from '../../lib/teamColor'
+
+// 화상회의 라이브러리는 용량이 커서 탭을 열 때만 불러옴
+const VideoCall = lazy(() => import('../../components/team/VideoCall'))
 
 type Member = {
   user_id: string
@@ -28,7 +31,7 @@ type TeamRoom = {
 type Meeting = { id: string; title: string; starts_at: string; place: string | null; memo: string | null; created_by: string | null }
 type TeamLink = { id: string; title: string; url: string; created_by: string | null; created_at: string }
 
-type Tab = 'chat' | 'meetings' | 'links' | 'members'
+type Tab = 'chat' | 'call' | 'meetings' | 'links' | 'members'
 
 export default function TeamRoomDetailPage() {
   const { id = '' } = useParams()
@@ -125,6 +128,7 @@ export default function TeamRoomDetailPage() {
           onChange={setTab}
           items={[
             { value: 'chat', label: '채팅' },
+            { value: 'call', label: '화상회의' },
             { value: 'meetings', label: '회의 일정' },
             { value: 'links', label: '자료' },
             { value: 'members', label: `팀원 ${room.team_members.length}` },
@@ -141,6 +145,11 @@ export default function TeamRoomDetailPage() {
               <EmptyState title="팀 채팅방을 찾을 수 없어요." />
             </Card>
           ))}
+        {tab === 'call' && (
+          <Suspense fallback={<Spinner />}>
+            <VideoCall roomId={room.id} roomName={room.name} />
+          </Suspense>
+        )}
         {tab === 'meetings' && <Meetings roomId={room.id} isOwner={isOwner} />}
         {tab === 'links' && <Links roomId={room.id} isOwner={isOwner} />}
         {tab === 'members' && <Members room={room} isOwner={isOwner} onChange={() => void load()} />}
