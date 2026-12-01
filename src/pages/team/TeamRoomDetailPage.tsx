@@ -9,13 +9,14 @@ import { toKoreanError } from '../../lib/errors'
 import { formatDateTime } from '../../lib/format'
 import { db } from '../../lib/supabase'
 import { teamColor } from '../../lib/teamColor'
+import { memberLabel, type MemberType } from '../../lib/types'
 import { TeamTasks } from './TeamTasks'
 
 type Member = {
   user_id: string
   role: 'owner' | 'member'
   joined_at: string
-  profiles: { name: string; nickname: string; grade: number | null } | null
+  profiles: { name: string; nickname: string; grade: number | null; member_type: MemberType } | null
 }
 
 type TeamRoom = {
@@ -52,7 +53,7 @@ export default function TeamRoomDetailPage() {
     const [roomRes, chatRes] = await Promise.all([
       client
         .from('team_rooms')
-        .select('id, name, description, invite_code, owner_id, team_members(user_id, role, joined_at, profiles(name, nickname, grade))')
+        .select('id, name, description, invite_code, owner_id, team_members(user_id, role, joined_at, profiles(name, nickname, grade, member_type))')
         .eq('id', id)
         .maybeSingle(),
       client.from('chat_rooms').select('id').eq('team_room_id', id).maybeSingle(),
@@ -466,7 +467,7 @@ function Members({ room, isOwner, onChange }: { room: TeamRoom; isOwner: boolean
                     )}
                   </p>
                   <p className="text-xs text-slate-500">
-                    @{m.profiles?.nickname} · {m.profiles?.grade ? `${m.profiles.grade}학년` : '졸업생'}
+                    @{m.profiles?.nickname} · {memberLabel(m.profiles)}
                   </p>
                 </div>
                 {!isMe && (

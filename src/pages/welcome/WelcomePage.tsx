@@ -315,7 +315,7 @@ export default function WelcomePage() {
           <Reveal>
             <LogoFull className="mx-auto mb-8 w-40 text-ink md:w-48" title="jj univ smart media" />
             <h2 className="text-2xl font-bold tracking-tight text-ink md:text-3xl">
-              스마트미디어학과 재학생과 졸업생은
+              스마트미디어학과에 관심 있는 누구나
               <br className="sm:hidden" /> 가입 후 이용할 수 있습니다
             </h2>
             <div className="mt-8 flex justify-center gap-3">

@@ -15,6 +15,8 @@ import { REPORT_REASON_LABEL, REPORT_TARGET_LABEL, type Report } from './types'
 
 type AdminAlertsState = {
   pendingCount: number
+  /** 가입 승인 대기 중인 회원 수 */
+  pendingMembers: number
   refresh: () => Promise<void>
 }
 
@@ -22,24 +24,28 @@ type Toast = { id: string; title: string; body: string }
 
 const AdminAlertsContext = createContext<AdminAlertsState>({
   pendingCount: 0,
+  pendingMembers: 0,
   refresh: async () => {},
 })
 
 export function AdminAlertsProvider({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth()
   const [pendingCount, setPendingCount] = useState(0)
+  const [pendingMembers, setPendingMembers] = useState(0)
   const [toasts, setToasts] = useState<Toast[]>([])
 
   const refresh = useCallback(async () => {
     if (!supabase || !isAdmin) {
       setPendingCount(0)
+      setPendingMembers(0)
       return
     }
-    const { count } = await supabase
-      .from('reports')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'pending')
-    setPendingCount(count ?? 0)
+    const [reports, members] = await Promise.all([
+      supabase.from('reports').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('approval', 'pending'),
+    ])
+    setPendingCount(reports.count ?? 0)
+    setPendingMembers(members.count ?? 0)
   }, [isAdmin])
 
   useEffect(() => {
@@ -75,7 +81,7 @@ export function AdminAlertsProvider({ children }: { children: ReactNode }) {
   }, [isAdmin, refresh])
 
   return (
-    <AdminAlertsContext.Provider value={{ pendingCount, refresh }}>
+    <AdminAlertsContext.Provider value={{ pendingCount, pendingMembers, refresh }}>
       {children}
       {toasts.length > 0 && (
         <div className="fixed top-4 right-4 left-4 z-50 flex flex-col items-end gap-2 md:left-auto">

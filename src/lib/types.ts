@@ -2,6 +2,23 @@
 
 export type Role = 'student' | 'admin'
 
+/** 학생(재학·졸업) 외에는 관리자 승인이 필요함. manager 는 승인되면 role 이 admin 이 됨 */
+export type MemberType = 'student' | 'staff' | 'manager' | 'general'
+export type Approval = 'pending' | 'approved' | 'rejected'
+
+const MEMBER_TYPE_LABEL: Record<Exclude<MemberType, 'student'>, string> = {
+  staff: '관계자',
+  manager: '관리자',
+  general: '일반 회원',
+}
+
+/** 이름 옆에 보여줄 회원 구분 (학년 · 졸업생 · 관계자 · 관리자 · 일반 회원) */
+export function memberLabel(member: { grade: number | null; member_type: MemberType } | null | undefined) {
+  if (!member) return ''
+  if (member.member_type !== 'student') return MEMBER_TYPE_LABEL[member.member_type]
+  return member.grade ? `${member.grade}학년` : '졸업생'
+}
+
 export type Profile = {
   id: string
   name: string
@@ -9,6 +26,8 @@ export type Profile = {
   grade: number | null
   avatar_url: string | null
   role: Role
+  member_type: MemberType
+  approval: Approval
   created_at: string
 }
 

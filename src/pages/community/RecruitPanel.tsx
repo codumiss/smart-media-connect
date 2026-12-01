@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth'
 import { toKoreanError } from '../../lib/errors'
 import { dDayLabel, formatDate, timeAgo } from '../../lib/format'
 import { db } from '../../lib/supabase'
+import { memberLabel, type MemberType } from '../../lib/types'
 import type { Recruitment } from './shared'
 
 type Application = {
@@ -14,7 +15,7 @@ type Application = {
   message: string | null
   status: 'pending' | 'accepted' | 'rejected'
   created_at: string
-  applicant: { name: string; nickname: string; grade: number | null } | null
+  applicant: { name: string; nickname: string; grade: number | null; member_type: MemberType } | null
 }
 
 const STATUS_LABEL = { pending: '대기 중', accepted: '승인됨', rejected: '거절됨' } as const
@@ -40,7 +41,7 @@ export function RecruitPanel({
     const { data } = await db()
       .from('applications')
       .select(
-        'id, applicant_id, message, status, created_at, applicant:profiles!applications_applicant_id_fkey(name, nickname, grade)',
+        'id, applicant_id, message, status, created_at, applicant:profiles!applications_applicant_id_fkey(name, nickname, grade, member_type)',
       )
       .eq('recruitment_id', recruitment.post_id)
       .order('created_at')
@@ -168,7 +169,7 @@ export function RecruitPanel({
                       <p className="text-sm font-semibold">
                         {app.applicant?.name}
                         <span className="ml-1 font-normal text-slate-400">
-                          @{app.applicant?.nickname} · {app.applicant?.grade ? `${app.applicant.grade}학년` : '졸업생'}
+                          @{app.applicant?.nickname} · {memberLabel(app.applicant)}
                         </span>
                       </p>
                       {app.message && <p className="mt-0.5 text-sm text-slate-600">{app.message}</p>}

@@ -13,6 +13,7 @@ import {
   type PublicProfile,
 } from '../lib/friends'
 import { db } from '../lib/supabase'
+import { memberLabel } from '../lib/types'
 import { Avatar, Button, ErrorText, Modal, Spinner } from './ui'
 
 /** 상대 프로필: 친구 신청·수락, 1:1 대화. 익명 글·익명방에서는 열지 않음 */
@@ -76,7 +77,7 @@ export function ProfileModal({ userId, onClose, onChange }: { userId: string; on
                 {isMe && <span className="ml-1 font-normal text-brand-600">(나)</span>}
               </p>
               <p className="truncate text-sm text-sub">
-                {user.nickname} · {user.grade ? `${user.grade}학년` : '졸업생'}
+                {user.nickname} · {memberLabel(user)}
               </p>
               <p className="truncate text-xs text-slate-400">아이디 {user.handle}</p>
             </div>

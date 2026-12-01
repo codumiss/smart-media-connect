@@ -9,6 +9,8 @@ type AuthState = {
   /** 세션과 프로필 확인이 끝났는지 (false 동안은 로딩 화면) */
   ready: boolean
   isAdmin: boolean
+  /** 글쓰기·채팅을 할 수 있는지 (승인 전이면 false, DB 에서도 막음) */
+  canWrite: boolean
   /** 화면에 표시할 이름 (관리자 여부는 isAdmin 으로 구분) */
   displayName: string
   refreshProfile: () => Promise<void>
@@ -21,7 +23,7 @@ export async function fetchProfile(userId: string) {
   if (!supabase) return null
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, name, nickname, grade, avatar_url, role, created_at')
+    .select('id, name, nickname, grade, avatar_url, role, member_type, approval, created_at')
     .eq('id', userId)
     .maybeSingle()
   if (error) console.error('[auth] 프로필 조회 실패', error)
@@ -79,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     ready,
     isAdmin,
+    canWrite: isAdmin || profile?.approval === 'approved',
     displayName: profile?.name ?? '',
     refreshProfile: async () => {
       await loadProfile(session?.user.id)
