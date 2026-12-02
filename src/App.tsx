@@ -3,6 +3,7 @@ import { GuestOnly, RequireAdmin, RequireAuth } from './components/auth/guards'
 import { AppLayout } from './components/layout/AppLayout'
 import { AdminAlertsProvider } from './lib/adminAlerts'
 import { AuthProvider } from './lib/auth'
+import AboutPage from './pages/about/AboutPage'
 import AdminHomePage from './pages/admin/AdminHomePage'
 import AdminLayout from './pages/admin/AdminLayout'
 import AdminMembersPage from './pages/admin/AdminMembersPage'
@@ -23,6 +24,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import NoticePage from './pages/notice/NoticePage'
 import TeamRoomDetailPage from './pages/team/TeamRoomDetailPage'
 import TeamRoomPage from './pages/team/TeamRoomPage'
+import TimetablePage from './pages/timetable/TimetablePage'
 import WelcomePage from './pages/welcome/WelcomePage'
 
 export default function App() {
@@ -57,6 +59,8 @@ export default function App() {
               <Route path="team" element={<TeamRoomPage />} />
               <Route path="team/:id" element={<TeamRoomDetailPage />} />
               <Route path="contest" element={<ContestPage />} />
+              <Route path="timetable" element={<TimetablePage />} />
+              <Route path="about" element={<AboutPage />} />
               <Route path="mypage" element={<MyPage />} />
               <Route path="more" element={<MorePage />} />
               <Route path="*" element={<NotFoundPage />} />

@@ -1,9 +1,11 @@
 import {
+  CalendarClock,
   CalendarDays,
   House,
   LayoutGrid,
   MessageCircle,
   NotebookText,
+  School,
   Settings,
   Trophy,
   User,
@@ -53,6 +55,13 @@ export const NAV_ITEMS: NavItem[] = [
     plannedFeatures: ['학과 공지사항', '학사 일정 캘린더', '중요 공지 고정', '일정 상세 보기', '공지 마감일과 캘린더 연결'],
   },
   {
+    path: '/timetable',
+    label: '시간표',
+    icon: CalendarClock,
+    description: '1~4학년 학년별 수업 시간표',
+    plannedFeatures: ['학년별 시간표', '수업 상세(교수·강의실)', '관리자 시간표 편집'],
+  },
+  {
     path: '/community',
     label: '정보방',
     icon: NotebookText,
@@ -74,6 +83,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Trophy,
     description: '공모전·대외활동·캠프 정보를 한곳에서',
     plannedFeatures: ['목록 및 상세 정보', '분야별 필터', '마감일 및 D-day', '관심 공모전 즐겨찾기', '공모전 상세에서 팀원 모집 연결'],
+  },
+  {
+    path: '/about',
+    label: '학과 소개',
+    icon: School,
+    description: '교수진과 학생회 조직도',
+    plannedFeatures: ['교수진 소개', '학생회 조직도', '관리자 정보 수정'],
   },
   {
     path: '/mypage',
